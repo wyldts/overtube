@@ -1,7 +1,8 @@
-# WyldTube
+# OverTube
 
-WyldTube es un fork de NxTube (más abajo está su README original) que añade a
-YouTube para Nintendo Switch:
+OverTube es un fork de NxTube (más abajo está su README original) que añade a
+YouTube para Nintendo Switch lo siguiente. Por dentro, sus piezas conservan el
+nombre de WyldTube (el servicio WyldTube Mini, la carpeta `config/wyldtube` y el ZIP).
 
 - **Ventana flotante** dentro de YouTube: el minirreproductor de TizenTube se
   arrastra con el dedo o se mueve con la cruceta, cambia de tamaño (5 tamaños),
@@ -33,7 +34,7 @@ YouTube para Nintendo Switch:
   ventana de vídeo y los créditos.
 - **Panel de ajustes y diagnóstico** en español dentro de YouTube.
 
-> **Beta, no oficial.** WyldTube no tiene relación con YouTube ni con Google
+> **Beta, no oficial.** OverTube no tiene relación con YouTube ni con Google
 > ni con Nintendo. Usa APIs internas de YouTube que pueden cambiar o dejar de
 > funcionar en cualquier momento, y su uso puede ir contra las condiciones de
 > YouTube. Si inicias sesión, mejor con una cuenta secundaria: la clave de la
@@ -43,7 +44,7 @@ YouTube para Nintendo Switch:
 ## Instalación
 
 Descarga `WyldTube-<versión>-SD.zip` de
-[Releases](https://github.com/wyldts/wyldtube/releases) y copia su contenido en la raíz de la
+[Releases](https://github.com/wyldts/overtube/releases) y copia su contenido en la raíz de la
 tarjeta SD (acepta sobrescribir) y reinicia la consola. Necesitas Atmosphère y,
 para el overlay, Tesla (nx-ovlloader + Tesla Menu) o Ultrahand.
 
