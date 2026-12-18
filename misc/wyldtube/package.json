@@ -1,0 +1,11 @@
+{
+  "name": "wyldtube-tests",
+  "private": true,
+  "description": "Pruebas de assets/wyldtube.js en jsdom",
+  "scripts": {
+    "test": "node wyldtube.test.js ../../assets/wyldtube.js"
+  },
+  "devDependencies": {
+    "jsdom": "^24.1.3"
+  }
+}

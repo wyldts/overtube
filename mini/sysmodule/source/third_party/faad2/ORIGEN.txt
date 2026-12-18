@@ -1,0 +1,12 @@
+FAAD2 2.11.4 (libfaad), decodificador AAC libre (LC, HE-AAC con SBR y PS).
+Licencia: GNU GPL versión 2 o posterior (ver COPYING). Aviso obligatorio:
+"Code from FAAD2 is copyright (c) Nero AG, www.nero.com".
+Copiado de github.com/knik0/faad2 (commit a335040022e14ff9b6c54bbd459590d4c7edffe8,
+17-12-2026): libfaad/ entero e include/neaacdec.h (puesto en libfaad/).
+
+Cambios para WyldTube Mini (marcados con "WyldTube"):
+- common.h: incluye ../faad_config.h (configuración fija, en lugar del config.h
+  que genera CMake).
+
+Sustituye a Helix AAC (licencia RPSL, incompatible con la GPL de ffmpeg, que
+también va en el Mini).

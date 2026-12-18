@@ -1,0 +1,52 @@
+{
+  "_comentario": "Clientes de YouTube (InnerTube) que WyldTube Mini prueba en orden para conseguir el audio. Si YouTube cambia algo y el Mini deja de sonar, basta con actualizar este archivo (por ejemplo, con los valores de yt-dlp/extractor/youtube/_base.py); no hace falta recompilar.",
+  "clients": [
+    {
+      "name": "VISIONOS",
+      "version": "1.02",
+      "id": 101,
+      "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
+      "context": {
+        "deviceMake": "Apple",
+        "deviceModel": "RealityDevice17,1",
+        "osName": "visionOS",
+        "osVersion": "26.5.23O471"
+      }
+    },
+    {
+      "name": "IOS_PRODUCER",
+      "version": "0.147.945",
+      "id": 92,
+      "userAgent": "com.google.ios.youtubeproducer/0.147.945 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+      "context": {
+        "deviceMake": "Apple",
+        "deviceModel": "iPhone16,2",
+        "osName": "iPhone",
+        "osVersion": "18.3.2.22D82"
+      }
+    },
+    {
+      "name": "IOS",
+      "version": "21.26.4",
+      "id": 5,
+      "userAgent": "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+      "context": {
+        "deviceMake": "Apple",
+        "deviceModel": "iPhone16,2",
+        "osName": "iPhone",
+        "osVersion": "18.3.2.22D82"
+      }
+    },
+    {
+      "name": "ANDROID",
+      "version": "21.26.364",
+      "id": 3,
+      "userAgent": "com.google.android.youtube/21.26.364 (Linux; U; Android 11) gzip",
+      "context": {
+        "androidSdkVersion": 30,
+        "osName": "Android",
+        "osVersion": "11"
+      }
+    }
+  ]
+}
