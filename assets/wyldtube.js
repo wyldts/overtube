@@ -25,7 +25,7 @@
     }
     window.__wyldtubeLoaded = true;
 
-    var VERSION = "1.8.0";
+    var VERSION = "1.9.0";
     var CONFIG_KEY = "wyldtube.config.v1";
 
     // Ancho de la ventana flotante como fracción del ancho de pantalla (16:9).

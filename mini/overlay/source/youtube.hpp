@@ -607,10 +607,10 @@ private:
         ++list.attempts;
         list.sent_w = yt::G.thumb_w;
         const std::string size = yt::G.full ? " " + std::to_string(yt::G.thumb_w) : "";
-        if (list.kind == "search") {
-            yt::QueueCommand("search" + size, list.arg);
-        } else if (list.kind == "related") {
-            yt::QueueCommand("related " + list.arg + size);
+        if (list.kind == "search" || list.kind == "shorts") {
+            yt::QueueCommand(list.kind + size, list.arg);
+        } else if (list.kind == "related" || list.kind == "inicio") {
+            yt::QueueCommand(list.kind + " " + list.arg + size);
         } else if (list.kind == "feed") {
             yt::QueueCommand("feed " + list.arg + size);
         } else {
@@ -661,12 +661,12 @@ private:
     }
 
     // --- Inicio ----------------------------------------------------------------
-    static constexpr int kChipCount = 7;
+    static constexpr int kChipCount = 8;
     const char* ChipName(int chip) const {
         // Con sesión de YouTube, "Todo" son las recomendaciones de la cuenta.
-        static const char* const names[kChipCount] = {"Todo", "Suscripciones", "Historial",
-                                                      "Música", "Videojuegos", "Noticias",
-                                                      "En directo"};
+        static const char* const names[kChipCount] = {"Todo", "Shorts", "Suscripciones",
+                                                      "Historial", "Música", "Videojuegos",
+                                                      "Noticias", "En directo"};
         if (chip == 0 && m_signed_in) return "Para ti";
         return names[chip];
     }
@@ -678,14 +678,16 @@ private:
             const std::string last = yt::LastWatchedId();
             if (m_signed_in) Request(m_home, "feed", "home");
             else if (last.empty()) Request(m_home, "search", "tendencias");
-            else Request(m_home, "related", last);
+            else Request(m_home, "inicio", last);  // sin Shorts (tienen su pestaña)
             break;
         }
-        case 1: Request(m_home, "feed", "subs"); break;
-        case 2: Request(m_home, "history", ""); break;
-        case 3: Request(m_home, "search", "música"); break;
-        case 4: Request(m_home, "search", "videojuegos"); break;
-        case 5: Request(m_home, "search", "noticias"); break;
+        // Shorts: los populares (al abrir uno, le siguen los demás de la lista).
+        case 1: Request(m_home, "shorts", "shorts"); break;
+        case 2: Request(m_home, "feed", "subs"); break;
+        case 3: Request(m_home, "history", ""); break;
+        case 4: Request(m_home, "search", "música"); break;
+        case 5: Request(m_home, "search", "videojuegos"); break;
+        case 6: Request(m_home, "search", "noticias"); break;
         default: Request(m_home, "search", "en directo"); break;
         }
     }
@@ -1012,6 +1014,7 @@ void YouTubeGui::update() {
         tsl::Overlay::get()->hide();
         return;
     }
+    g_to_youtube = false;  // ya está en YouTube
     if (g_open_settings) {  // la rueda de la ventana flotante
         g_open_settings = false;
         tsl::changeTo<MiniGui>();
@@ -1721,8 +1724,9 @@ void YouTubeGui::DrawItem(tsl::gfx::Renderer* r, ListVideo& item, const Rect& re
         const s32 w = yt::TextWidth(r, label, size) + 8;
         const s32 bx = thumb_x + thumb_w - w - 5;
         const s32 by = thumb_y + thumb_h - (size + 9);
-        FillRoundRect(r, bx, by, w, size + 5, 4, r->a(live ? tsl::Color(0xC, 0x0, 0x0, 0xF) :
-                                                        tsl::Color(0x0, 0x0, 0x0, 0xC)));
+        const bool red = live || item.duration == "Shorts";  // como en YouTube
+        FillRoundRect(r, bx, by, w, size + 5, 4, r->a(red ? tsl::Color(0xC, 0x0, 0x0, 0xF) :
+                                                       tsl::Color(0x0, 0x0, 0x0, 0xC)));
         r->drawString(label.c_str(), false, bx + 4, by + size, size, r->a(yt::kText));
     }
     if (item.lines.empty() || item.layout_w != text_w) {

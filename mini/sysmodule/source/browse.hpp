@@ -19,8 +19,9 @@ public:
     bool Start();
     void Exit();
 
-    // Hilo del reproductor. kind: "search" (arg = búsqueda), "related"
-    // (arg = id del vídeo) o "history". thumb_width: 128 (overlay estrecho) o
+    // Hilo del reproductor. kind: "search" (arg = búsqueda), "shorts" (arg =
+    // búsqueda, solo Shorts), "related" (arg = id del vídeo), "inicio" (como
+    // related, para la pestaña Todo: nunca con Shorts) o "history". thumb_width: 128 (overlay estrecho) o
     // 256 (pantalla completa); el alto es 9/16.
     void Request(const std::string& kind, const std::string& arg, int thumb_width);
 
@@ -57,4 +58,7 @@ private:
     int m_thumb_width = WYLDTUBE_LIST_THUMB_WIDTH;
     std::string m_related_id;
     std::vector<VideoItem> m_related;
+    // La última lista de Shorts: "a continuación" de uno de ellos son los que
+    // vienen detrás (YouTube solo da vídeos normales).
+    std::vector<VideoItem> m_shorts;
 };

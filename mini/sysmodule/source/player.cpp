@@ -393,20 +393,21 @@ void Player::Execute(const std::string& command, const std::string& arg1,
         if (m_browser_ready) {
             m_browser.Request("logout", "", m_list_thumb_width);
         }
-    } else if (command == "search" || command == "related" || command == "history" ||
-               command == "feed") {
+    } else if (command == "search" || command == "shorts" || command == "related" ||
+               command == "inicio" || command == "history" || command == "feed") {
         if (!m_browser_ready) {
             return;
         }
         // Tamaño de las miniaturas: último argumento ("search 192",
         // "related <id> 192", "history 192", "feed subs 192").
-        const std::string& size = command == "related" || command == "feed" ? arg2 : arg1;
+        const std::string& size =
+            command == "related" || command == "inicio" || command == "feed" ? arg2 : arg1;
         {
             const int wanted = std::atoi(size.c_str());  // 192: pantalla completa; 256: versiones anteriores
             m_list_thumb_width = wanted == 192 || wanted == 256 ? wanted : WYLDTUBE_LIST_THUMB_WIDTH;
         }
         std::string arg = command == "history" ? std::string() : arg1;
-        if (command == "search") {
+        if (command == "search" || command == "shorts") {
             // La búsqueda puede llevar espacios y acentos: va en su archivo.
             arg.clear();
             ReadWholeFile(WYLDTUBE_QUERY_PATH, arg, 512);

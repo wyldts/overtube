@@ -26,12 +26,16 @@ nombre de WyldTube (el servicio WyldTube Mini, la carpeta `config/wyldtube` y el
   resultados y página del vídeo con "A continuación" y reproducción automática.
   Desde la 1.8.0, con **directos** (empiezan donde va la emisión; ±10 s y
   pausa dentro de la última hora que guarda YouTube) y **cuenta de YouTube**
-  opcional («Para ti» y «Suscripciones»).
+  opcional («Para ti» y «Suscripciones»). Desde la 1.9.0, con una sección de
+  **Shorts**: al terminar uno empieza el siguiente.
   Dos tamaños: una **franja** a la izquierda (para usarla con el juego al lado)
   y **pantalla completa**, en cuadrícula como la app de YouTube.
-- **Ajustes de OverTube** (la rueda): miniatura, título, progreso y controles
-  (pausa, ±10/30 s, detener, volver a poner el último vídeo, volumen), la
-  ventana de vídeo y los créditos.
+- **Ajustes de OverTube** (la rueda): miniatura, título, progreso, una fila de
+  iconos (repetir, −10 s, pausa, +30 s, detener), los dos volúmenes y, en
+  submenús, «Ajustes rápidos», «Ventana de vídeo» y «Ayuda y créditos».
+- **Ajustes rápidos** (1.9.0): como el menú de acceso rápido de la consola,
+  pero dentro de OverTube, que va fluido con el vídeo sonando: hora, batería,
+  Wi-Fi, brillo, brillo automático, modo avión y apagar la pantalla.
 - **Panel de ajustes y diagnóstico** en español dentro de YouTube.
 
 > **Beta, no oficial.** OverTube no tiene relación con YouTube ni con Google
@@ -41,12 +45,34 @@ nombre de WyldTube (el servicio WyldTube Mini, la carpeta `config/wyldtube` y el
 > sesión queda sin cifrar en la SD. Úsalo bajo tu responsabilidad; se ha
 > probado en una sola consola (Atmosphère 1.12.3, firmware 23.6.0).
 
+## Capturas
+
+| | |
+| --- | --- |
+| ![Ventana de vídeo encima del juego](docs/capturas/01-ventana-sobre-juego.jpg) | ![Controles de la ventana](docs/capturas/02-controles-ventana.jpg) |
+| Ventana de vídeo encima del juego | Sus controles: ampliar, ±10 s, pausa, ajustes y cerrar |
+| ![YouTube dentro del overlay](docs/capturas/03-youtube-sobre-juego.jpg) | ![Página del vídeo](docs/capturas/04-reproduciendo.jpg) |
+| OverTube en la franja, con el juego al lado | Página del vídeo con «A continuación» |
+| ![Búsqueda](docs/capturas/05-busqueda.jpg) | ![Pantalla completa](docs/capturas/06-pantalla-completa.jpg) |
+| Búsqueda con teclado táctil | Pantalla completa, en cuadrícula |
+| ![Vídeo a pantalla completa](docs/capturas/07-video-pantalla-completa.jpg) | ![Ajustes de OverTube](docs/capturas/08-ajustes.jpg) |
+| El vídeo a pantalla completa | Ajustes de OverTube |
+| ![Ajustes rápidos](docs/capturas/09-ajustes-rapidos.jpg) | ![Más ajustes](docs/capturas/10-mas-ajustes.jpg) |
+| Ajustes rápidos | Más ajustes |
+| ![Tarjeta de reproducción](docs/capturas/11-tarjeta.jpg) | ![En otro juego](docs/capturas/12-otro-juego.jpg) |
+| Tarjeta de reproducción (L3 + R3) | La ventana en otro juego |
+
 ## Instalación
 
 Descarga `WyldTube-<versión>-SD.zip` de
 [Releases](https://github.com/wyldts/overtube/releases) y copia su contenido en la raíz de la
 tarjeta SD (acepta sobrescribir) y reinicia la consola. Necesitas Atmosphère y,
 para el overlay, Tesla (nx-ovlloader + Tesla Menu) o Ultrahand.
+
+**OverTube no necesita la app de YouTube** ni TizenTube: el servicio WyldTube Mini
+pide los vídeos a YouTube por su cuenta. La app de YouTube solo hace falta para
+la ventana flotante dentro de ella y para seguir con el vídeo al pulsar HOME; si
+no la tienes, el módulo de YouTube del ZIP no hace nada.
 
 | Ruta en la SD | Qué es |
 | --- | --- |
@@ -67,15 +93,17 @@ para el overlay, Tesla (nx-ovlloader + Tesla Menu) o Ultrahand.
 | Abrir el panel | Botón de atajo sin minirreproductor, o ↑ ↑ ↓ ↓ ← → ← → |
 | Seguir viendo fuera de YouTube | En el vídeo, Configuración → "WyldTube Mini (ventana flotante)"; o pulsa HOME mientras suena; o en el panel "Pasar al minirreproductor" |
 | Controlar el audio en un juego | Abre el overlay (Tesla: L + ↓ + R3; Ultrahand: ZL + ZR + ↓) → OverTube → la rueda |
-| Ver el vídeo encima del juego | En los ajustes de OverTube: "Mostrar la ventana" |
+| Ver el vídeo encima del juego | En los ajustes de OverTube: "Ventana de vídeo" → "Mostrar la ventana" |
+| Volver a YouTube desde la ventana | Toca la ventana y después el icono de ampliar (arriba a la izquierda); la rueda abre los ajustes |
+| Ajustes rápidos | En los ajustes, "Ajustes rápidos": brillo, brillo automático, modo avión, apagar la pantalla (cualquier botón o toque la enciende), hora, batería y Wi-Fi |
 | Volver al menú desde la ventana | El combo del overlay; B en el menú vuelve a la ventana |
-| Quitar la ventana | En los ajustes: "Quitar ventana" y después B |
+| Quitar la ventana | La X de la ventana; o en los ajustes, "Ventana de vídeo" → "Quitar ventana" |
 | Abrir YouTube en el overlay | En Ultrahand, la entrada **OverTube**; o directamente R + ↓ (desde la segunda vez, ver abajo) |
 | Tarjeta de reproducción | L3 + R3 (pulsar los dos sticks): sale arriba a la derecha con la miniatura, el título, la barra (arrástrala para saltar), −10 s, pausa, +10 s, siguiente y la rueda de ajustes. Con el mando: A pausa, ← / → 10 s, R siguiente, Y ajustes, X abre OverTube. Se cierra con B, con el mismo combo o tocando fuera; si estaba la ventana flotante, vuelve |
 | Buscar | La lupa (o X); escribe con el teclado o el táctil. Y borra, X pone un espacio, + busca |
 | Teclado táctil | La tecla se marca y se ve en grande bajo el dedo; cuenta al levantarlo, así que puedes deslizar hasta la buena. Mantén "Borrar" para borrar seguido; la × de la caja vacía la búsqueda |
-| Pantalla completa / franja | El icono de al lado de la rueda, o en los ajustes "Pantalla completa" |
-| Calidad del vídeo | En los ajustes, "Calidad": 240p (lo seguro) o 360p (prueba) |
+| Pantalla completa / franja | El icono de al lado de la rueda, o en los ajustes "Ventana de vídeo" → "Pantalla completa" |
+| Calidad del vídeo | En los ajustes, "Ventana de vídeo" → "Calidad": 240p (lo seguro) o 360p (prueba) |
 | Si el Mini se ha parado | OverTube lo vuelve a lanzar solo; si no, en los ajustes "Servicio Mini" (A) |
 | Iniciar sesión en YouTube | En los ajustes, "Cuenta" (A): abre youtube.com/activate en el móvil o el PC y escribe el código que sale. Para cerrar la sesión, A dos veces en la misma opción |
 | Ver un directo | Ficha "En directo" del inicio, o búscalo; en vez del tiempo sale «EN DIRECTO». R no adelanta más allá de lo emitido; L retrocede |
@@ -83,7 +111,7 @@ para el overlay, Tesla (nx-ovlloader + Tesla Menu) o Ultrahand.
 | Ajustes | La rueda (o +); en la ventana flotante, la rueda de sus controles |
 | Volumen del juego | En los ajustes, "Volumen del juego" (aparte de "Volumen de OverTube"). Las dos barras enseñan lo que se oye: se mueven con los botones de volumen de la consola |
 | Minimizar el vídeo | La flecha de arriba a la izquierda del vídeo (o B): vuelve a la lista y el vídeo sigue en la barra de abajo |
-| Aviso y licencias | Al final de los ajustes, "Aviso y licencias" (A) |
+| Aviso y licencias | En los ajustes, "Ayuda y créditos" → "Aviso y licencias" (A) |
 | Seguir viendo encima del juego | En la página del vídeo, "Ventana flotante". Mientras se ve, el táctil es de la ventana; para tocar el juego, escóndela en un borde (arrástrala contra él) o ciérrala |
 
 Los combos de OverTube (R + ↓) y de la tarjeta (L3 + R3) se apuntan en
@@ -202,8 +230,10 @@ vez anterior queda en `config/wyldtube/log_anterior.txt`.
    para que el otro no cambie.
 
 11. **Ventana flotante** (1.8.0): toma la forma del vídeo (los Shorts, en
-   vertical, sin franjas; sin nada sonando vuelve a 16:9). Mientras la
-   ventana está a la vista, el táctil del juego se corta (`hid:sys` 507,
+   vertical, sin franjas; desde la 1.9.0 también los 4:3, con el mismo alto y
+   menos ancho; sin nada sonando vuelve a 16:9). Mientras la ventana está a la
+   vista (y desde la 1.9.0 en cualquier pantalla de OverTube, con
+   `tsl::cfg::FrameHook`), el táctil del juego se corta (`hid:sys` 507,
    EnableAppletToGetTouchScreen, firmware 14.0.0 o más), así que los toques
    sobre la ventana no le llegan; escondida en el borde o cerrada, el juego
    lo recupera. No se corta solo encima de la ventana porque el sistema
@@ -220,9 +250,30 @@ vez anterior queda en `config/wyldtube/log_anterior.txt`.
    para volver al momento. "Siguiente" usa la orden `next` del Mini (el primero
    de los relacionados, los de la reproducción automática).
 
+13. **Shorts** (1.9.0): la orden `shorts` busca (texto en `query.txt`) con el
+   filtro «tipo: Shorts» (`params` `EgIQCQ==`) y `ParseVideoList` acepta
+   entonces `LOCKUP_CONTENT_TYPE_SHORT` (duración «Shorts»). El Mini guarda
+   esa lista: `related` de uno de sus Shorts devuelve los que vienen detrás,
+   porque `/next` de un Short solo da vídeos normales. Así «A continuación»,
+   la reproducción automática y `next` siguen con Shorts. «Todo» sin sesión
+   usa la orden `inicio <id>`: lo relacionado con lo último que viste, pero sin
+   ese atajo, para que ahí no salgan Shorts.
+
+14. **Ajustes rápidos** (1.9.0): `QuickGui` en `source/main.cpp`. Brillo con
+   `lbl` (`lblSetCurrentBrightnessSetting`, se guarda al salir), batería con
+   `psm`, red y modo avión con `nifm:a` (`nifmSetWirelessCommunicationEnabled`;
+   solo el Wi-Fi, para que los mandos sigan conectados), hora con `time`, y
+   apagar la pantalla con `lblSwitchBacklightOff` (se enciende con cualquier
+   botón o toque, y siempre al ocultar el overlay). Los servicios se abren
+   dentro de `tsl::hlp::doWithSmSession`, porque Tesla cierra la sesión de sm
+   al arrancar. No hay «modo de espera»: simular el botón de encendido
+   (`hiddbgSetSleepButtonAutoPilotState`) con el overlay a la vista hizo fallar
+   el menú HOME (qlaunch) y reiniciar la consola. El menú de acceso rápido del
+   sistema (mantener HOME) no se puede sustituir desde un overlay.
+
 Protocolo de órdenes: `<secuencia> play <id> <segundo> | pause | resume |
 toggle | stop | seek <±segundos> | volume <0-100> | game-volume <0-100> | mix <overtube|game> <0-100> | replay | autoplay <0/1> |
-search [192] | related <id> [192] | history [192] | feed <home|subs> [192] |
+search [192] | shorts [192] | related <id> [192] | inicio <id> [192] | history [192] | feed <home|subs> [192] |
 login | login-cancel | logout | calidad <240|360> | restart-ovl | next`.
 
 ## Límites

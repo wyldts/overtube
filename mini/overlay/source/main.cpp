@@ -425,11 +425,12 @@ namespace {
     bool g_quality360 = false;    // vídeo de 360p (experimental: con listas, la memoria del Mini va justa)
     bool g_pip_wanted = false;
     bool g_open_settings = false;  // la rueda de la ventana: abrir los ajustes al salir de ella
+    bool g_to_youtube = false;  // el botón de ampliar de la ventana: volver a YouTube
     bool g_hide_overlay = false;  // la ventana se cerró con su X: ocultar también el menú
     int g_layer_x = -1;           // posición de la capa ya aplicada (-1 = volver a aplicarla)
 
     int PipHeight(int width) { return width * 9 / 16; }
-    // Proporción del último vídeo de la ventana (16:9 salvo los verticales).
+    // Proporción del último vídeo de la ventana (la ventana toma su forma).
     int g_pip_frame_w = 16;
     int g_pip_frame_h = 9;
 
@@ -764,12 +765,13 @@ namespace {
     }
 
     // Doble triángulo (retroceder o avanzar) con el "10" debajo.
-    void DrawSkipIcon(tsl::gfx::Renderer* r, s32 cx, s32 cy, s32 size, int dir, tsl::Color color) {
+    void DrawSkipIcon(tsl::gfx::Renderer* r, s32 cx, s32 cy, s32 size, int dir, tsl::Color color,
+                      const char* label = "10") {
         const s32 half = size / 2;
         FillTriangle(r, cx - half / 2, cy - size / 6, half, dir, color);
         FillTriangle(r, cx + half / 2, cy - size / 6, half, dir, color);
         const u32 font = static_cast<u32>(std::max<s32>(11, size * 2 / 5));
-        r->drawString("10", false, cx - static_cast<s32>(font) / 2 - 1, cy + size / 2 + 2, font,
+        r->drawString(label, false, cx - static_cast<s32>(font) / 2 - 1, cy + size / 2 + 2, font,
                       color);
     }
 
@@ -829,10 +831,13 @@ namespace {
 // sistema descarta un toque que empezó con el táctil cortado aunque se
 // devuelva a mitad (probado en la consola). Los botones nunca se tocan.
 namespace touch_shield {
-    bool g_active = false;    // ventana puesta
-    bool g_blocked = false;   // táctil del juego cortado ahora
-    u64 g_pid = 0;            // juego al que se le cortó
+    // Táctil del juego: cortado mientras OverTube está a la vista (sus
+    // pantallas, los ajustes, la tarjeta y la ventana flotante sin esconder),
+    // para que tocar el overlay no toque también el juego de debajo.
+    bool g_blocked = false;     // táctil del juego cortado ahora
+    u64 g_pid = 0;              // juego al que se le cortó
     u64 g_next_check = 0;
+    bool g_pip_in_view = true;  // la ventana flotante no está escondida (lo pone ella)
 
     void SetGameTouch(u64 pid, bool enable) {
         if (pid == 0) return;
@@ -855,17 +860,10 @@ namespace touch_shield {
         g_pid = 0;
     }
 
-    void Activate() {
-        if (hosversionBefore(14, 0, 0)) return;
-        g_active = true;
-        g_next_check = 0;
-    }
-
-    // Cada vuelta de la ventana: cortar si está a la vista, devolver si no.
-    // Si el juego cambia (otro pid), se vuelve a aplicar.
-    void Update(bool window_in_view, u64 now_ns) {
-        if (!g_active) return;
-        if (!window_in_view) {
+    // Cortar o devolver. Si el juego cambia (otro pid), se vuelve a aplicar.
+    void Apply(bool block, u64 now_ns) {
+        if (hosversionBefore(14, 0, 0)) return;  // EnableAppletToGetTouchScreen es del 14.0.0
+        if (!block) {
             Restore();
             return;
         }
@@ -880,9 +878,10 @@ namespace touch_shield {
         g_blocked = true;
     }
 
-    void Deactivate() {
-        Restore();
-        g_active = false;
+    // Cada fotograma con el overlay a la vista (tsl::cfg::FrameHook). Al
+    // ocultarse o cerrarse, Restore (onHide / exitServices).
+    void Frame() {
+        Apply(tsl::cfg::Passthrough ? g_pip_in_view : true, NowNs());
     }
 }
 
@@ -910,7 +909,6 @@ public:
     }
 
     ~PipGui() override {
-        touch_shield::Deactivate();
         tsl::cfg::Passthrough = false;
         tsl::gfx::Renderer::setLayerPos(0, 0);
         g_layer_x = -1;
@@ -929,7 +927,7 @@ public:
         tsl::cfg::PassthroughExit = false;
         tsl::hlp::requestForeground(false);
         g_layer_x = -1;
-        touch_shield::Activate();
+        touch_shield::g_pip_in_view = g_pip_settings.stash == 0;
     }
 
     void update() override {
@@ -958,7 +956,7 @@ public:
         }
         PlaceLayer();
         // Táctil del juego: cortado con la ventana a la vista, suyo si está escondida.
-        touch_shield::Update(g_pip_settings.stash == 0, now);
+        touch_shield::g_pip_in_view = g_pip_settings.stash == 0;
     }
 
     bool handleInput(u64, u64, const HidTouchState&, HidAnalogStickState,
@@ -973,11 +971,19 @@ private:
     // en los vídeos horizontales, el alto en los verticales, como los Shorts),
     // así que un Short sale en una ventana alta y estrecha, sin franjas.
     static bool Portrait() { return g_pip_frame_h > g_pip_frame_w; }
+    // Más estrecho que 16:9 (p. ej. 4:3): mismo alto que la ventana 16:9 y menos
+    // ancho, para que no salgan franjas a los lados. Más ancho (21:9): mismo
+    // ancho y menos alto.
+    static bool Narrower() { return g_pip_frame_w * 9 < g_pip_frame_h * 16; }
     static int WFor(int size) {
-        return Portrait() ? std::max(48, size * g_pip_frame_w / g_pip_frame_h) : size;
+        if (Portrait()) return std::max(48, size * g_pip_frame_w / g_pip_frame_h);
+        if (Narrower()) return std::max(48, PipHeight(size) * g_pip_frame_w / g_pip_frame_h);
+        return size;
     }
     static int HFor(int size) {
-        return Portrait() ? std::min(size, kScreenH - 2 * kPipMargin) : PipHeight(size);
+        if (Portrait()) return std::min(size, kScreenH - 2 * kPipMargin);
+        if (Narrower()) return PipHeight(size);
+        return std::max(27, size * g_pip_frame_h / g_pip_frame_w);
     }
     int W() const { return WFor(m_w); }
     int H() const { return HFor(m_w); }
@@ -995,12 +1001,17 @@ private:
         } else if (flags & WYLDTUBE_FRAME_FLAG_LOADING) {
             return;  // el siguiente vídeo aún no tiene imagen: se queda como está
         }
-        const bool portrait = fh > fw;
-        if (portrait == Portrait() && (!portrait || fw * g_pip_frame_h == fh * g_pip_frame_w)) return;
+        // Casi 16:9 (426x240 no es exacto): se deja en 16:9.
+        const int diff = fw * 9 - fh * 16;
+        if (diff <= fh * 16 * 3 / 100 && -diff <= fh * 16 * 3 / 100) {
+            fw = 16;
+            fh = 9;
+        }
+        if (fw * g_pip_frame_h == fh * g_pip_frame_w) return;
         const float cx = m_x + W() / 2.0f;
         const float cy = m_y + H() / 2.0f;
-        g_pip_frame_w = portrait ? fw : 16;
-        g_pip_frame_h = portrait ? fh : 9;
+        g_pip_frame_w = fw;
+        g_pip_frame_h = fh;
         if (g_pip_settings.stash != 0) {
             m_x = static_cast<float>(StashedX(g_pip_settings.stash));
         } else {
@@ -1270,7 +1281,9 @@ private:
         if (Hit(CloseButton(), x, y)) {
             Close();
         } else if (Hit(ExpandButton(), x, y)) {
-            tsl::cfg::PassthroughExit = true;  // al menú de WyldTube
+            // A la pantalla de YouTube (los ajustes ya tienen su rueda).
+            g_to_youtube = true;
+            tsl::cfg::PassthroughExit = true;
         } else if (Hit(SettingsButton(), x, y)) {
             // Sale de la ventana y abre los ajustes (lo hace el menú de debajo).
             g_open_settings = true;
@@ -1643,87 +1656,501 @@ private:
     u64 m_ok_at = 0;
 };
 
+// ---------------------------------------------------------------------
+// Ajustes rápidos: lo mismo que el menú de acceso rápido de la consola
+// (mantener HOME), pero dentro de OverTube, que va fluido aunque el vídeo
+// esté sonando. Reloj, batería, brillo, brillo automático, modo avión y
+// apagar la pantalla. Sin "modo de espera": simular el botón de encendido
+// con OverTube a la vista hizo fallar el menú HOME (qlaunch) y reiniciar la
+// consola; para eso ya está el botón de encendido.
+// ---------------------------------------------------------------------
+namespace quick {
+    bool g_lbl = false;
+    bool g_psm = false;
+    bool g_nifm = false;
+    bool g_time = false;
+    bool g_backlight_off = false;  // pantalla apagada desde aquí
+
+    // Tesla cierra la sesión de sm al arrancar: sin abrirla, los servicios no se abren.
+    void Open() {
+        tsl::hlp::doWithSmSession([] {
+            if (!g_lbl) g_lbl = R_SUCCEEDED(lblInitialize());
+            if (!g_psm) g_psm = R_SUCCEEDED(psmInitialize());
+            if (!g_nifm) g_nifm = R_SUCCEEDED(nifmInitialize(NifmServiceType_Admin));
+            if (!g_time) g_time = R_SUCCEEDED(timeInitialize());
+        });
+    }
+
+    // La pantalla nunca se queda apagada al salir de aquí.
+    void BacklightOn() {
+        if (g_backlight_off && g_lbl) lblSwitchBacklightOn(0);
+        g_backlight_off = false;
+    }
+
+    void Close() {
+        BacklightOn();
+        if (g_lbl) { lblSaveCurrentSetting(); lblExit(); g_lbl = false; }
+        if (g_psm) { psmExit(); g_psm = false; }
+        if (g_nifm) { nifmExit(); g_nifm = false; }
+        if (g_time) { timeExit(); g_time = false; }
+    }
+
+    // Brillo en escalones de 0 a 10 (StepTrackBar), como el del sistema.
+    u8 BrightnessStep() {
+        float value = 0.5f;
+        if (g_lbl) lblGetCurrentBrightnessSetting(&value);
+        if (value < 0.f) value = 0.f;
+        if (value > 1.f) value = 1.f;
+        return static_cast<u8>(value * 10.f + 0.5f);
+    }
+
+    void SetBrightnessStep(u8 step) {
+        if (!g_lbl) return;
+        // El 0 del todo deja la pantalla casi negra: se deja un mínimo.
+        float value = static_cast<float>(step) / 10.f;
+        if (value < 0.02f) value = 0.02f;
+        lblSetCurrentBrightnessSetting(value);
+        lblApplyCurrentBrightnessSettingToBacklight();
+    }
+
+    bool AutoBrightness() {
+        bool on = false;
+        if (g_lbl) lblIsAutoBrightnessControlEnabled(&on);
+        return on;
+    }
+
+    void SetAutoBrightness(bool on) {
+        if (!g_lbl) return;
+        if (on) lblEnableAutoBrightnessControl(); else lblDisableAutoBrightnessControl();
+        lblSaveCurrentSetting();
+    }
+
+    bool AirplaneMode() {
+        bool wireless = true;
+        if (g_nifm) nifmIsWirelessCommunicationEnabled(&wireless);
+        return !wireless;
+    }
+
+    bool SetAirplaneMode(bool on) {
+        return g_nifm && R_SUCCEEDED(nifmSetWirelessCommunicationEnabled(!on));
+    }
+
+    void BacklightOff() {
+        if (!g_lbl) return;
+        if (R_SUCCEEDED(lblSwitchBacklightOff(0))) g_backlight_off = true;
+    }
+
+    // "14:05", o vacío si no se puede leer la hora.
+    std::string Clock() {
+        if (!g_time) return {};
+        u64 now = 0;
+        TimeCalendarTime cal = {};
+        TimeCalendarAdditionalInfo info = {};
+        if (R_FAILED(timeGetCurrentTime(TimeType_LocalSystemClock, &now)) ||
+            R_FAILED(timeToCalendarTimeWithMyRule(now, &cal, &info))) {
+            return {};
+        }
+        char text[8];
+        std::snprintf(text, sizeof(text), "%02u:%02u", cal.hour, cal.minute);
+        return text;
+    }
+
+    // "Batería 80 % · Cargando", o vacío.
+    std::string Battery() {
+        if (!g_psm) return {};
+        u32 percent = 0;
+        PsmChargerType charger = PsmChargerType_Unconnected;
+        if (R_FAILED(psmGetBatteryChargePercentage(&percent))) return {};
+        psmGetChargerType(&charger);
+        char text[48];
+        std::snprintf(text, sizeof(text), "Batería %u %%%s", static_cast<unsigned>(percent),
+                      charger != PsmChargerType_Unconnected ? " · Cargando" : "");
+        return text;
+    }
+
+    // "Conectado a internet" / "Sin conexión" / "Modo avión".
+    std::string Network() {
+        if (!g_nifm) return {};
+        if (AirplaneMode()) return "Modo avión";
+        NifmInternetConnectionType type;
+        u32 strength = 0;
+        NifmInternetConnectionStatus status;
+        if (R_FAILED(nifmGetInternetConnectionStatus(&type, &strength, &status))) return "Sin conexión";
+        if (status != NifmInternetConnectionStatus_Connected) return "Conectando…";
+        return type == NifmInternetConnectionType_WiFi ? "Wi-Fi conectado" : "Conectado por cable";
+    }
+}
+
+class QuickGui : public tsl::Gui {
+public:
+    QuickGui() { quick::Open(); }
+    ~QuickGui() override { quick::Close(); }
+
+    tsl::elm::Element* createUI() override {
+        auto* frame = new tsl::elm::OverlayFrame("Ajustes rápidos", "OverTube");
+        auto* list = new tsl::elm::List();
+
+        list->addItem(new tsl::elm::CustomDrawer(
+            [this](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32 w, s32 h) {
+                DrawStatus(renderer, x, y, w, h);
+            }), 96);
+
+        list->addItem(new tsl::elm::CategoryHeader("Brillo de la pantalla"));
+        auto* bright = new tsl::elm::StepTrackBar("", 11);
+        bright->setProgress(quick::BrightnessStep());
+        bright->setValueChangedListener([](u8 step) { quick::SetBrightnessStep(step); });
+        list->addItem(bright);
+
+        m_auto_item = new tsl::elm::ListItem("Brillo automático", quick::AutoBrightness() ? "Sí" : "No");
+        m_auto_item->setClickListener([this](u64 keys) {
+            if (!(keys & HidNpadButton_A)) return false;
+            const bool on = !quick::AutoBrightness();
+            quick::SetAutoBrightness(on);
+            m_auto_item->setValue(quick::AutoBrightness() ? "Sí" : "No");
+            return true;
+        });
+        list->addItem(m_auto_item);
+
+        list->addItem(new tsl::elm::CategoryHeader("Conexión"));
+        m_air_item = new tsl::elm::ListItem("Modo avión", quick::AirplaneMode() ? "Sí" : "No");
+        m_air_item->setClickListener([this](u64 keys) {
+            if (!(keys & HidNpadButton_A)) return false;
+            const bool want = !quick::AirplaneMode();
+            if (!quick::SetAirplaneMode(want)) {
+                m_air_item->setValue("No se pudo", true);
+                return true;
+            }
+            m_air_item->setValue(quick::AirplaneMode() ? "Sí" : "No");
+            return true;
+        });
+        list->addItem(m_air_item);
+        list->addItem(new tsl::elm::CustomDrawer(
+            [](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32, s32) {
+                renderer->drawString("Sin Wi-Fi, el vídeo de OverTube se para.", false, x + 18, y + 22, 15,
+                                     renderer->a(tsl::style::color::ColorDescription));
+            }), 34);
+
+        list->addItem(new tsl::elm::CategoryHeader("Pantalla"));
+        auto* screen_item = new tsl::elm::ListItem("Apagar la pantalla");
+        screen_item->setClickListener([](u64 keys) {
+            if (!(keys & HidNpadButton_A)) return false;
+            quick::BacklightOff();  // cualquier botón o toque la vuelve a encender
+            return true;
+        });
+        list->addItem(screen_item);
+
+
+        frame->setContent(list);
+        return frame;
+    }
+
+    void update() override {
+        UpdateCanvas(false);
+        g_open_settings = false;
+        if (g_hide_overlay) {
+            g_hide_overlay = false;
+            tsl::Overlay::get()->hide();
+            return;
+        }
+        const u64 now = armTicksToNs(armGetSystemTick());
+        if (now - m_status_at > 1'000'000'000ULL) {
+            m_status_at = now;
+            m_clock = quick::Clock();
+            m_battery = quick::Battery();
+            m_network = quick::Network();
+        }
+    }
+
+    bool handleInput(u64 keysDown, u64, const HidTouchState& touch, HidAnalogStickState,
+                     HidAnalogStickState) override {
+        // Pantalla apagada: el primer botón o toque solo la enciende.
+        if (quick::g_backlight_off) {
+            if (keysDown || touch.x != 0 || touch.y != 0) quick::BacklightOn();
+            return true;
+        }
+        return false;
+    }
+
+private:
+    void DrawStatus(tsl::gfx::Renderer* renderer, s32 x, s32 y, s32, s32) {
+        const tsl::Color text = tsl::style::color::ColorText;
+        const tsl::Color faint = tsl::style::color::ColorDescription;
+        renderer->drawString(m_clock.empty() ? "--:--" : m_clock.c_str(), false, x + 18, y + 46, 38,
+                             renderer->a(text));
+        renderer->drawString(m_battery.c_str(), false, x + 150, y + 30, 17, renderer->a(text));
+        renderer->drawString(m_network.c_str(), false, x + 150, y + 58, 17, renderer->a(faint));
+    }
+
+    tsl::elm::ListItem* m_auto_item = nullptr;
+    tsl::elm::ListItem* m_air_item = nullptr;
+    u64 m_status_at = 0;
+    std::string m_clock;
+    std::string m_battery;
+    std::string m_network;
+};
+
+// Fila de iconos de reproducción en los ajustes: volver a poner el último,
+// -10 s, reproducir/pausa, +30 s y detener. Con la cruceta se elige (izquierda
+// y derecha) y A lo pulsa; también con el táctil.
+class ControlsRow : public tsl::elm::Element {
+public:
+    using Header = std::function<void(tsl::gfx::Renderer*, s32, s32, s32, s32)>;
+    // header: lo que va encima de los iconos (la miniatura y el estado). Va en
+    // el mismo elemento para que sea el primero con foco: así la lista nunca
+    // se desplaza al abrirse (si no, Tesla la baja y lo de arriba se corta).
+    explicit ControlsRow(std::function<bool()> is_playing, Header header = {}, u16 header_h = 0)
+        : m_is_playing(std::move(is_playing)), m_header(std::move(header)), m_header_h(header_h) {}
+
+    tsl::elm::Element* requestFocus(tsl::elm::Element*, tsl::FocusDirection) override { return this; }
+
+    void layout(u16, u16, u16, u16) override {
+        setBoundaries(getX(), getY(), getWidth(), m_header_h + kHeight);
+    }
+
+    bool onClick(u64 keys) override {
+        if (!(keys & HidNpadButton_A)) return false;
+        Fire(m_sel);
+        return true;
+    }
+
+    bool handleInput(u64 keysDown, u64 keysHeld, const HidTouchState&, HidAnalogStickState,
+                     HidAnalogStickState) override {
+        if (keysDown & HidNpadButton_AnyLeft) { if (m_sel > 0) --m_sel; return true; }
+        if (keysDown & HidNpadButton_AnyRight) { if (m_sel < kCount - 1) ++m_sel; return true; }
+        return (keysHeld & (HidNpadButton_AnyLeft | HidNpadButton_AnyRight)) != 0;
+    }
+
+    bool onTouch(tsl::elm::TouchEvent event, s32 x, s32 y, s32, s32, s32, s32) override {
+        if (event == tsl::elm::TouchEvent::Touch) {
+            m_touched = inBounds(x, y) && y >= getY() + m_header_h ? IndexAt(x) : -1;
+        } else if (event == tsl::elm::TouchEvent::Release && m_touched >= 0) {
+            const int index = m_touched;
+            m_touched = -1;
+            if (tsl::elm::Element::getInputMode() == tsl::InputMode::Touch) {
+                m_sel = index;
+                Fire(index);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    void drawFocusBackground(tsl::gfx::Renderer*) override {}
+    void drawHighlight(tsl::gfx::Renderer* renderer) override {
+        const s32 cx = CenterX(m_sel);
+        const s32 cy = getY() + m_header_h + 34;
+        for (int r = 25; r <= 27; ++r) {
+            renderer->drawCircle(cx, cy, r, false, renderer->a(tsl::style::color::ColorHighlight));
+        }
+    }
+
+    void draw(tsl::gfx::Renderer* renderer) override {
+        static const char* const kLabels[kCount] = {"Repetir", "-10 s", "", "+30 s", "Detener"};
+        const tsl::Color white = renderer->a(tsl::Color(0xF, 0xF, 0xF, 0xF));
+        const tsl::Color faint = renderer->a(tsl::style::color::ColorDescription);
+        if (m_header) {
+            renderer->enableScissoringInside(getX(), getY(), getWidth(), m_header_h);
+            m_header(renderer, getX(), getY(), getWidth(), m_header_h);
+            renderer->disableScissoring();
+        }
+        const bool playing = m_is_playing && m_is_playing();
+        const s32 cy = getY() + m_header_h + 34;
+        for (int i = 0; i < kCount; ++i) {
+            const s32 cx = CenterX(i);
+            const bool big = i == 2;
+            FillCircle(renderer, cx, cy, big ? 24 : 21,
+                       renderer->a(big ? tsl::Color(0xF, 0x1, 0x1, 0xF) : tsl::Color(0x3, 0x3, 0x3, 0xF)));
+            switch (i) {
+            case 0:  // flecha en círculo: volver a poner
+                for (int a = 0; a < 28; ++a) {
+                    const float ang = 0.6f + a * 0.19f;
+                    renderer->drawRect(cx + static_cast<s32>(std::cos(ang) * 9.f) - 1,
+                                       cy + static_cast<s32>(std::sin(ang) * 9.f) - 1, 3, 3, white);
+                }
+                FillTriangle(renderer, cx + 9, cy - 3, 9, 1, white);
+                break;
+            case 1: DrawSkipIcon(renderer, cx, cy - 4, 18, -1, white, "10"); break;
+            case 2:
+                if (playing) DrawPauseIcon(renderer, cx, cy, 20, white);
+                else DrawPlayIcon(renderer, cx, cy, 20, white);
+                break;
+            case 3: DrawSkipIcon(renderer, cx, cy - 4, 18, 1, white, "30"); break;
+            default: renderer->drawRect(cx - 8, cy - 8, 16, 16, white); break;
+            }
+            const char* label = i == 2 ? (playing ? "Pausar" : "Reproducir") : kLabels[i];
+            const auto width = renderer->drawString(label, false, 0, 0, 13, tsl::style::color::ColorTransparent).first;
+            renderer->drawString(label, false, cx - static_cast<s32>(width) / 2, getY() + m_header_h + 78, 13, faint);
+        }
+    }
+
+private:
+    static constexpr int kCount = 5;
+    static constexpr u16 kHeight = 88;
+
+    s32 CenterX(int i) { return getX() + getWidth() * (2 * i + 1) / (2 * kCount); }
+    int IndexAt(s32 x) {
+        int i = static_cast<int>((x - getX()) * kCount / std::max<s32>(1, getWidth()));
+        return std::clamp(i, 0, kCount - 1);
+    }
+    static void Fire(int i) {
+        static const char* const kCommands[kCount] = {"replay", "seek -10", "toggle", "seek 30", "stop"};
+        SendCommand(kCommands[i]);
+    }
+
+    std::function<bool()> m_is_playing;
+    Header m_header;
+    u16 m_header_h = 0;
+    int m_sel = 2;
+    int m_touched = -1;
+};
+
+// Lo de la ventana de vídeo, en su propio menú.
+class PipSettingsGui : public tsl::Gui {
+public:
+    tsl::elm::Element* createUI() override {
+        auto* frame = new tsl::elm::OverlayFrame("Ventana de vídeo", "Encima del juego");
+        auto* list = new tsl::elm::List();
+
+        auto* show = new tsl::elm::ListItem("Mostrar la ventana", "A");
+        show->setClickListener([](u64 keys) {
+            if (!(keys & HidNpadButton_A)) return false;
+            g_pip_wanted = true;
+            tsl::changeTo<PipGui>();
+            return true;
+        });
+        list->addItem(show);
+
+        auto* corner = new tsl::elm::ListItem("Posición", kCornerNames[g_pip_settings.corner]);
+        corner->setClickListener([corner](u64 keys) {
+            if (!(keys & HidNpadButton_A)) return false;
+            g_pip_settings.corner = (g_pip_settings.corner + 1) & 3;
+            PlaceAtCorner();
+            corner->setValue(kCornerNames[g_pip_settings.corner]);
+            SavePipSettings();
+            return true;
+        });
+        list->addItem(corner);
+
+        auto* size = new tsl::elm::ListItem("Tamaño", kSizeNames[g_pip_settings.size]);
+        size->setClickListener([size](u64 keys) {
+            if (!(keys & HidNpadButton_A)) return false;
+            g_pip_settings.size = (g_pip_settings.size + 1) % 3;
+            g_pip_settings.width = kPipWidths[g_pip_settings.size];
+            ClampPipPosition();
+            size->setValue(kSizeNames[g_pip_settings.size]);
+            SavePipSettings();
+            return true;
+        });
+        list->addItem(size);
+
+        // Calidad: 240p es lo seguro. 360p se ve mejor, pero con el vídeo y las
+        // listas a la vez la memoria del Mini va al límite; si se agota, el
+        // Mini vuelve solo a 240p.
+        auto* quality = new tsl::elm::ListItem("Calidad", g_quality360 ? "360p (prueba)" : "240p");
+        quality->setClickListener([quality](u64 keys) {
+            if (!(keys & HidNpadButton_A)) return false;
+            g_quality360 = !g_quality360;
+            SendCommand(g_quality360 ? "calidad 360" : "calidad 240");
+            quality->setValue(g_quality360 ? "360p (prueba)" : "240p");
+            SavePipSettings();
+            return true;
+        });
+        list->addItem(quality);
+
+        m_hide = new tsl::elm::ListItem("Quitar ventana");
+        m_hide->setClickListener([this](u64 keys) {
+            if (!(keys & HidNpadButton_A)) return false;
+            g_pip_wanted = false;
+            m_hide->setValue("Quitada", true);
+            return true;
+        });
+        list->addItem(m_hide);
+
+        list->addItem(new tsl::elm::CategoryHeader("Pantalla de YouTube"));
+        auto* full = new tsl::elm::ListItem("Pantalla completa", g_fullscreen ? "Sí" : "No");
+        full->setClickListener([](u64 keys) {
+            if (!(keys & HidNpadButton_A)) return false;
+            SetFullscreen(!g_fullscreen);
+            g_to_youtube = true;  // a YouTube, para verla ya con el tamaño nuevo
+            return true;
+        });
+        list->addItem(full);
+
+        frame->setContent(list);
+        return frame;
+    }
+
+    void update() override {
+        UpdateCanvas(false);
+        if (g_to_youtube) { tsl::goBack(); return; }
+        if (g_hide_overlay) {
+            g_hide_overlay = false;
+            tsl::Overlay::get()->hide();
+            return;
+        }
+        if (m_hide && !g_pip_wanted) m_hide->setValue("No hay", true);
+    }
+
+private:
+    tsl::elm::ListItem* m_hide = nullptr;
+};
+
+// Ayuda, atajos, créditos y licencias.
+class HelpGui : public tsl::Gui {
+public:
+    tsl::elm::Element* createUI() override {
+        auto* frame = new tsl::elm::OverlayFrame("Ayuda y créditos", "OverTube v" WYLDTUBE_MINI_VERSION);
+        auto* list = new tsl::elm::List();
+        list->addItem(new tsl::elm::CategoryHeader("Cómo se usa"));
+        list->addItem(new tsl::elm::CustomDrawer(
+            [](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32, s32) {
+                const tsl::Color color = tsl::style::color::ColorDescription;
+                renderer->drawString("En YouTube, pulsa HOME mientras suena un vídeo", false,
+                                     x + 4, y + 20, 14, renderer->a(color));
+                renderer->drawString("y seguirá aquí, también en tus juegos.", false, x + 4,
+                                     y + 40, 14, renderer->a(color));
+                renderer->drawString("Al volver a YouTube, sigue donde iba.", false, x + 4,
+                                     y + 60, 14, renderer->a(color));
+                // Los combos de ahora (se cambian en Ultrahand: OverTube, Y).
+                const std::string shortcuts = "Atajos: " + ComboGlyphs(tsl::cfg::directCombo) +
+                    " OverTube   " + ComboGlyphs(tsl::cfg::cardCombo) + " tarjeta";
+                renderer->drawString(shortcuts.c_str(), false, x + 4, y + 86, 15, renderer->a(color));
+            }), 102);
+        list->addItem(new tsl::elm::CategoryHeader("Créditos"));
+        list->addItem(new tsl::elm::CustomDrawer(
+            [](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32, s32) {
+                renderer->drawString("OverTube v" WYLDTUBE_MINI_VERSION, false, x + 4, y + 24, 18,
+                                     renderer->a(tsl::style::color::ColorText));
+                renderer->drawString("Creado por Wyld", false, x + 4, y + 50, 16,
+                                     renderer->a(tsl::style::color::ColorHighlight));
+            }), 70);
+        // Lo último de la lista tiene que poder tener el foco: Tesla solo baja
+        // hasta el último elemento con foco, y lo que hay debajo no se vería.
+        auto* licenses = new tsl::elm::ListItem("Aviso y licencias", "\u203a");
+        licenses->setClickListener([](u64 keys) {
+            if (!(keys & HidNpadButton_A)) return false;
+            tsl::changeTo<LicensesGui>();
+            return true;
+        });
+        list->addItem(licenses);
+        frame->setContent(list);
+        return frame;
+    }
+    void update() override { UpdateCanvas(false); }
+};
+
 class MiniGui : public tsl::Gui {
 public:
     tsl::elm::Element* createUI() override {
         auto* frame = new tsl::elm::OverlayFrame("Ajustes de OverTube", "v" WYLDTUBE_MINI_VERSION);
         auto* list = new tsl::elm::List();
 
-        list->addItem(new tsl::elm::CustomDrawer(
+        // Miniatura y estado, y debajo la reproducción con iconos.
+        list->addItem(new ControlsRow(
+            [this] { return m_state.state == "playing"; },
             [this](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32 w, s32 h) {
                 DrawInfo(renderer, x, y, w, h);
-            }), 196);
-
-        m_play_item = AddCommand(list, "Reproducir / Pausar", "toggle");
-        AddCommand(list, "Retroceder 10 s", "seek -10");
-        AddCommand(list, "Avanzar 30 s", "seek 30");
-        AddCommand(list, "Detener", "stop");
-        AddCommand(list, "Volver a poner el último vídeo", "replay");
-
-        list->addItem(new tsl::elm::CategoryHeader("Ventana de vídeo encima del juego"));
-        m_pip_item = new tsl::elm::ListItem("Mostrar la ventana", "A");
-        m_pip_item->setClickListener([](u64 keys) {
-            if (!(keys & HidNpadButton_A)) return false;
-            g_pip_wanted = true;
-            tsl::changeTo<PipGui>();
-            return true;
-        });
-        list->addItem(m_pip_item);
-
-        m_corner_item = new tsl::elm::ListItem("Posición", kCornerNames[g_pip_settings.corner]);
-        m_corner_item->setClickListener([this](u64 keys) {
-            if (!(keys & HidNpadButton_A)) return false;
-            g_pip_settings.corner = (g_pip_settings.corner + 1) & 3;
-            PlaceAtCorner();
-            m_corner_item->setValue(kCornerNames[g_pip_settings.corner]);
-            SavePipSettings();
-            return true;
-        });
-        list->addItem(m_corner_item);
-
-        m_size_item = new tsl::elm::ListItem("Tamaño", kSizeNames[g_pip_settings.size]);
-        m_size_item->setClickListener([this](u64 keys) {
-            if (!(keys & HidNpadButton_A)) return false;
-            g_pip_settings.size = (g_pip_settings.size + 1) % 3;
-            g_pip_settings.width = kPipWidths[g_pip_settings.size];
-            ClampPipPosition();
-            m_size_item->setValue(kSizeNames[g_pip_settings.size]);
-            SavePipSettings();
-            return true;
-        });
-        list->addItem(m_size_item);
-
-        auto* full_item = new tsl::elm::ListItem("Pantalla completa", g_fullscreen ? "Sí" : "No");
-        full_item->setClickListener([](u64 keys) {
-            if (!(keys & HidNpadButton_A)) return false;
-            SetFullscreen(!g_fullscreen);
-            tsl::goBack();  // estos menús se colocaron para el tamaño de antes
-            return true;
-        });
-        list->addItem(full_item);
-
-        // Calidad: 240p es lo seguro. 360p se ve mejor, pero con el vídeo y las
-        // listas a la vez la memoria del Mini va al límite; si se agota, el
-        // Mini vuelve solo a 240p.
-        auto* quality_item = new tsl::elm::ListItem("Calidad", g_quality360 ? "360p (prueba)" : "240p");
-        quality_item->setClickListener([quality_item](u64 keys) {
-            if (!(keys & HidNpadButton_A)) return false;
-            g_quality360 = !g_quality360;
-            SendCommand(g_quality360 ? "calidad 360" : "calidad 240");
-            quality_item->setValue(g_quality360 ? "360p (prueba)" : "240p");
-            SavePipSettings();
-            return true;
-        });
-        list->addItem(quality_item);
-
-        m_hide_pip_item = new tsl::elm::ListItem("Quitar ventana");
-        m_hide_pip_item->setClickListener([this](u64 keys) {
-            if (!(keys & HidNpadButton_A)) return false;
-            g_pip_wanted = false;
-            m_hide_pip_item->setValue("Quitada", true);
-            return true;
-        });
-        list->addItem(m_hide_pip_item);
+            }, 186));
 
         // Dos volúmenes por separado: el de OverTube (el vídeo) y el del juego.
         list->addItem(new tsl::elm::CategoryHeader("Volumen de OverTube"));
@@ -1755,6 +2182,20 @@ public:
         list->addItem(game_bar);
         m_game_bar = game_bar;
 
+        list->addItem(new tsl::elm::CategoryHeader("Más ajustes"));
+        auto add_menu = [list](const char* text, auto open) {
+            auto* item = new tsl::elm::ListItem(text, "\u203a");
+            item->setClickListener([open](u64 keys) {
+                if (!(keys & HidNpadButton_A)) return false;
+                open();
+                return true;
+            });
+            list->addItem(item);
+        };
+        // Como el menú de acceso rápido de la consola, pero sin salir de aquí.
+        add_menu("Ajustes rápidos", [] { tsl::changeTo<QuickGui>(); });
+        add_menu("Ventana de vídeo", [] { tsl::changeTo<PipSettingsGui>(); });
+
         m_service_item = new tsl::elm::ListItem("Servicio Mini");
         m_service_item->setClickListener([this](u64 keys) {
             if (!(keys & HidNpadButton_A) || m_running) return false;
@@ -1783,40 +2224,13 @@ public:
         });
         list->addItem(m_account_item);
 
-        list->addItem(new tsl::elm::CustomDrawer(
-            [](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32 w, s32 h) {
-                const tsl::Color color = tsl::style::color::ColorDescription;
-                renderer->drawString("En YouTube, pulsa HOME mientras suena un vídeo", false,
-                                     x + 4, y + 20, 14, renderer->a(color));
-                renderer->drawString("y seguirá aquí, también en tus juegos.", false, x + 4,
-                                     y + 40, 14, renderer->a(color));
-                renderer->drawString("Al volver a YouTube, sigue donde iba.", false, x + 4,
-                                     y + 60, 14, renderer->a(color));
-                // Los combos de ahora (se cambian en Ultrahand: OverTube, Y).
-                const std::string shortcuts = "Atajos: " + ComboGlyphs(tsl::cfg::directCombo) +
-                    " OverTube   " + ComboGlyphs(tsl::cfg::cardCombo) + " tarjeta";
-                renderer->drawString(shortcuts.c_str(), false, x + 4, y + 86, 15, renderer->a(color));
-            }), 102);
-
-        // Créditos (antes había aquí un diagnóstico con los registros; ahora
-        // solo se guardan en /config/wyldtube/*.txt).
-        list->addItem(new tsl::elm::CategoryHeader("Créditos"));
-        list->addItem(new tsl::elm::CustomDrawer(
-            [](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32 w, s32 h) {
-                renderer->drawString("OverTube v" WYLDTUBE_MINI_VERSION, false, x + 4, y + 24, 18,
-                                     renderer->a(tsl::style::color::ColorText));
-                renderer->drawString("Creado por Wyld", false, x + 4, y + 50, 16,
-                                     renderer->a(tsl::style::color::ColorHighlight));
-            }), 70);
-        // Lo último de la lista tiene que poder tener el foco: Tesla solo baja
-        // hasta el último elemento con foco, y lo que hay debajo no se vería.
-        auto* licenses = new tsl::elm::ListItem("Aviso y licencias");
-        licenses->setClickListener([](u64 keys) {
+        auto* help = new tsl::elm::ListItem("Ayuda y créditos", "\u203a");
+        help->setClickListener([](u64 keys) {
             if (!(keys & HidNpadButton_A)) return false;
-            tsl::changeTo<LicensesGui>();
+            tsl::changeTo<HelpGui>();
             return true;
         });
-        list->addItem(licenses);
+        list->addItem(help);
 
         frame->setContent(list);
         Refresh(true);
@@ -1826,6 +2240,7 @@ public:
     void update() override {
         UpdateCanvas(false);
         g_open_settings = false;  // ya está en los ajustes
+        if (g_to_youtube) { tsl::goBack(); return; }  // ampliar desde la ventana
         // La ventana se cerró con su X: tampoco se deja el menú a la vista.
         if (g_hide_overlay) {
             g_hide_overlay = false;
@@ -1880,12 +2295,6 @@ private:
         if (m_account_item && !m_logout_armed) {
             m_account_item->setValue(SignedIn() ? "Conectada" : "Iniciar sesión");
         }
-        if (m_play_item) {
-            m_play_item->setText(m_state.state == "playing" ? "Pausar" : "Reproducir");
-        }
-        if (m_hide_pip_item) {
-            m_hide_pip_item->setValue(g_pip_wanted ? "" : "No hay", !g_pip_wanted);
-        }
         // Los botones de volumen de la consola (o el Mini) cambiaron algo: las
         // barras lo siguen, salvo justo después de moverlas a mano.
         if (now - m_bar_changed_at > 1'500'000'000ULL) {
@@ -1899,7 +2308,7 @@ private:
         const tsl::Color faint = tsl::style::color::ColorDescription;
         const tsl::Color accent = tsl::style::color::ColorHighlight;
 
-        const s32 thumb_y = y + 6;
+        const s32 thumb_y = y + 2;
         if (!m_thumb.empty()) {
             BlitScaled(renderer, m_thumb.data(), kThumbWidth, kThumbHeight, x, thumb_y,
                        kThumbWidth, kThumbHeight);
@@ -1935,7 +2344,7 @@ private:
         std::snprintf(volume, sizeof(volume), "Volumen %d%%", m_state.Heard(m_state.volume));
         renderer->drawString(volume, false, side_x, thumb_y + 76, 15, renderer->a(faint));
 
-        s32 line_y = thumb_y + kThumbHeight + 26;
+        s32 line_y = thumb_y + kThumbHeight + 24;
         if (m_state.state == "error" && !m_state.error.empty()) {
             renderer->drawString(Shorten(m_state.error, 44).c_str(), false, x, line_y, 15,
                                  renderer->a(tsl::Color(0xF, 0x6, 0x6, 0xF)));
@@ -1950,7 +2359,7 @@ private:
             renderer->drawString(Shorten(m_state.author, 40).c_str(), false, x, line_y + 22, 15,
                                  renderer->a(faint));
         }
-        const s32 bar_y = line_y + 36;
+        const s32 bar_y = line_y + 34;
         renderer->drawRect(x, bar_y, w, 4, renderer->a(tsl::Color(0x4, 0x4, 0x4, 0xF)));
         if (m_state.live && !m_state.video_id.empty()) {
             renderer->drawRect(x, bar_y, w, 4, renderer->a(tsl::Color(0xF, 0x0, 0x0, 0xF)));
@@ -1967,11 +2376,6 @@ private:
     bool m_running = false;
     std::string m_thumb_id;
     std::vector<u16> m_thumb;
-    tsl::elm::ListItem* m_play_item = nullptr;
-    tsl::elm::ListItem* m_pip_item = nullptr;
-    tsl::elm::ListItem* m_corner_item = nullptr;
-    tsl::elm::ListItem* m_size_item = nullptr;
-    tsl::elm::ListItem* m_hide_pip_item = nullptr;
     tsl::elm::ListItem* m_service_item = nullptr;
     tsl::elm::ListItem* m_account_item = nullptr;
     tsl::elm::StepTrackBar* m_volume_bar = nullptr;
@@ -2144,6 +2548,7 @@ public:
         LoadPipSettings();
         combos::Register();
         tsl::cfg::ComboHandler = &card::HandleCombo;
+        tsl::cfg::FrameHook = &touch_shield::Frame;
         if (g_launch_card) tsl::cfg::ComboRequest = 2;
         // Se arranca siempre en la franja y se agranda antes del primer
         // fotograma: si la capa grande falla, se queda en la franja en vez de
@@ -2155,7 +2560,8 @@ public:
     }
 
     void exitServices() override {
-        touch_shield::Deactivate();  // el juego no se queda sin táctil
+        touch_shield::Restore();  // el juego no se queda sin táctil
+        quick::BacklightOn();     // ni la pantalla apagada
         fsdevUnmountDevice("sdmc");
     }
 
@@ -2166,6 +2572,12 @@ public:
         }
         // Con qué combo se abrió: la tarjeta, o quitarla para ver OverTube.
         card::OnShow(tsl::cfg::ComboRequest.exchange(0));
+    }
+
+    // Oculto: el táctil vuelve a ser del juego.
+    void onHide() override {
+        touch_shield::Restore();
+        quick::BacklightOn();
     }
 
     std::unique_ptr<tsl::Gui> loadInitialGui() override {

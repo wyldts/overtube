@@ -34,6 +34,9 @@ namespace {
             cJSON_AddStringToObject(root, "query", arg.c_str());
             // Filtro "tipo: vídeo": sin él, la búsqueda de TV da casi solo Shorts.
             cJSON_AddStringToObject(root, "params", "EgIQAQ==");
+        } else if (kind == "shorts") {
+            cJSON_AddStringToObject(root, "query", arg.c_str());
+            cJSON_AddStringToObject(root, "params", "EgIQCQ==");  // filtro "tipo: Shorts"
         } else if (kind == "feed") {
             // Con sesión: "Para ti" (inicio) o "Suscripciones".
             cJSON_AddStringToObject(root, "browseId",
@@ -216,9 +219,21 @@ bool Browser::Fetch(const std::string& kind, const std::string& arg,
         if (items.size() > WYLDTUBE_MAX_RESULTS) items.resize(WYLDTUBE_MAX_RESULTS);
         return true;
     }
-    if (kind == "related" && !ValidId(arg)) {
+    if ((kind == "related" || kind == "inicio") && !ValidId(arg)) {
         error = "vídeo no válido";
         return false;
+    }
+    if (kind == "related") {
+        // Un Short de la última lista de Shorts: le siguen los de detrás.
+        mutexLock(&m_mutex);
+        for (std::size_t i = 0; i < m_shorts.size(); ++i) {
+            if (m_shorts[i].id == arg) {
+                items.assign(m_shorts.begin() + static_cast<long>(i) + 1, m_shorts.end());
+                break;
+            }
+        }
+        mutexUnlock(&m_mutex);
+        if (!items.empty()) return true;
     }
     std::vector<std::string> headers = {"Content-Type: application/json",
                                         std::string("User-Agent: ") + kUserAgent};
@@ -229,7 +244,8 @@ bool Browser::Fetch(const std::string& kind, const std::string& arg,
         }
         headers.push_back(authorization);
     }
-    const char* endpoint = kind == "search" ? "search" : kind == "feed" ? "browse" : "next";
+    const char* endpoint = kind == "search" || kind == "shorts" ? "search" :
+                           kind == "feed" ? "browse" : "next";
     const std::string url = std::string("https://www.youtube.com/youtubei/v1/") + endpoint +
                             "?prettyPrint=false";
     const std::string body = RequestBody(kind, arg);
@@ -254,12 +270,12 @@ bool Browser::Fetch(const std::string& kind, const std::string& arg,
     const std::size_t before_parse = HeapInUse();
     g_parse_probe = &HeapInUse;
     g_parse_peak = 0;
-    ParseVideoList(response.body, WYLDTUBE_MAX_RESULTS, items);
+    ParseVideoList(response.body, WYLDTUBE_MAX_RESULTS, items, kind == "shorts");
     Log("listas: respuesta %u KB; memoria %u KB antes de analizar, %u KB con el JSON, %u KB tomada",
         static_cast<unsigned>(response.body.size() / 1024),
         static_cast<unsigned>(before_parse / 1024), static_cast<unsigned>(g_parse_peak / 1024),
         static_cast<unsigned>(HeapArena() / 1024));
-    if (kind == "related") {
+    if (kind == "related" || kind == "inicio") {
         // El propio vídeo puede aparecer en su lista.
         for (std::size_t i = 0; i < items.size(); ++i) {
             if (items[i].id == arg) {
@@ -293,6 +309,10 @@ void Browser::Serve(const std::string& kind, const std::string& arg, int thumb_w
         mutexLock(&m_mutex);
         m_related_id = arg;
         m_related = items;
+        mutexUnlock(&m_mutex);
+    } else if (kind == "shorts" && !items.empty()) {
+        mutexLock(&m_mutex);
+        m_shorts = items;
         mutexUnlock(&m_mutex);
     }
 

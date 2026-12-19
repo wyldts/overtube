@@ -92,10 +92,13 @@ namespace {
         return "";
     }
 
-    bool FromLockup(const cJSON* lockup, VideoItem& item) {
-        // Los vídeos musicales llegan como MUSIC; los Shorts, listas y canales no.
+    bool FromLockup(const cJSON* lockup, VideoItem& item, bool shorts) {
+        // Los vídeos musicales llegan como MUSIC y los Shorts como SHORT (solo
+        // se quieren en la lista de Shorts); las listas y los canales no.
         const std::string type = Text(lockup, "contentType");
-        if (type != "LOCKUP_CONTENT_TYPE_VIDEO" && type != "LOCKUP_CONTENT_TYPE_MUSIC") {
+        const bool is_short = type == "LOCKUP_CONTENT_TYPE_SHORT";
+        if (type != "LOCKUP_CONTENT_TYPE_VIDEO" && type != "LOCKUP_CONTENT_TYPE_MUSIC" &&
+            !(shorts && is_short)) {
             return false;
         }
         item.id = Text(lockup, "contentId");
@@ -119,6 +122,7 @@ namespace {
             ++row_index;
         }
         item.duration = Clean(FindBadge(Child(lockup, "contentImage")));
+        if (is_short) item.duration = "Shorts";  // su insignia es solo un icono
         return item.id.size() == 11 && !item.title.empty();
     }
 
@@ -200,7 +204,7 @@ std::size_t (*g_parse_probe)() = nullptr;
 std::size_t g_parse_peak = 0;
 
 std::size_t ParseVideoList(const std::string& json, std::size_t max_items,
-                           std::vector<VideoItem>& items) {
+                           std::vector<VideoItem>& items, bool shorts) {
     items.clear();
     // Sin el árbol entero: se buscan en el texto los vídeos y se lee solo
     // cada uno (unos KB). El árbol completo ocupa unas 4 veces la respuesta,
@@ -226,7 +230,7 @@ std::size_t ParseVideoList(const std::string& json, std::size_t max_items,
             if (used > g_parse_peak) g_parse_peak = used;
         }
         VideoItem item;
-        const bool ok = is_lockup ? FromLockup(node, item) : FromTile(node, item);
+        const bool ok = is_lockup ? FromLockup(node, item, shorts) : FromTile(node, item);
         cJSON_Delete(node);
         bool repeated = false;
         for (const VideoItem& other : items) {

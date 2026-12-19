@@ -118,6 +118,9 @@ namespace tsl {
         extern std::atomic<int> ComboRequest;
         extern void (*ComboHandler)(int request);
         extern std::atomic<bool> CardOpen;  // la tarjeta está delante
+        // WyldTube: se llama una vez por fotograma (antes de update), con el
+        // overlay a la vista: ahí se decide si el juego tiene el táctil.
+        extern void (*FrameHook)();
         // WyldTube: la Gui de delante se ocupa del táctil (coordenadas de
         // pantalla, con la capa movida): no ocultar al tocar a la derecha de la
         // capa ni tomar la esquina de abajo a la izquierda como B.
@@ -3480,6 +3483,8 @@ namespace tsl {
             if (const int request = cfg::ComboRequest.exchange(0); request != 0 && cfg::ComboHandler)
                 cfg::ComboHandler(request);
 
+            if (cfg::FrameHook) cfg::FrameHook();
+
             renderer.startFrame();
 
             cfg::FrameCounter = cfg::FrameCounter + 1;
@@ -4169,6 +4174,7 @@ namespace tsl::cfg {
     std::atomic<int> ComboRequest{0};
     void (*ComboHandler)(int request) = nullptr;
     std::atomic<bool> CardOpen{false};
+    void (*FrameHook)() = nullptr;
     bool CustomTouch = false;
     bool Passthrough = false;
     bool PassthroughExit = false;
