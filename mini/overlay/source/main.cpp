@@ -2057,10 +2057,12 @@ public:
         });
         list->addItem(quality);
 
-        m_hide = new tsl::elm::ListItem("Quitar ventana");
+        m_hide = new tsl::elm::ListItem("Quitar ventana", "A");
         m_hide->setClickListener([this](u64 keys) {
             if (!(keys & HidNpadButton_A)) return false;
+            if (!g_pip_wanted) return true;
             g_pip_wanted = false;
+            m_hide_wanted = false;
             m_hide->setValue("Quitada", true);
             return true;
         });
@@ -2083,16 +2085,23 @@ public:
     void update() override {
         UpdateCanvas(false);
         if (g_to_youtube) { tsl::goBack(); return; }
+        // La rueda de la ventana abierta desde aquí: a los ajustes de OverTube
+        // (están debajo), no a este submenú.
+        if (g_open_settings) { tsl::goBack(); return; }
         if (g_hide_overlay) {
             g_hide_overlay = false;
             tsl::Overlay::get()->hide();
             return;
         }
-        if (m_hide && !g_pip_wanted) m_hide->setValue("No hay", true);
+        if (m_hide && g_pip_wanted != m_hide_wanted) {
+            m_hide_wanted = g_pip_wanted;
+            m_hide->setValue(g_pip_wanted ? "A" : "No hay", !g_pip_wanted);
+        }
     }
 
 private:
     tsl::elm::ListItem* m_hide = nullptr;
+    bool m_hide_wanted = true;  // lo que enseña m_hide ahora (se pone en update)
 };
 
 // Ayuda, atajos, créditos y licencias.
