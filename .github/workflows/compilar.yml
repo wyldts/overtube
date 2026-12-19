@@ -1,0 +1,61 @@
+name: Compilar WyldTube
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  compilar:
+    runs-on: ubuntu-latest
+    container: devkitpro/devkita64:latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Instalar Python 3
+        run: apt-get update && apt-get install -y --no-install-recommends python3
+
+      - name: Instalar librerías del Mini
+        run: dkp-pacman -S --noconfirm --needed switch-curl switch-mbedtls switch-libopus switch-libvpx switch-ffmpeg switch-zlib
+
+      - name: Pruebas de wyldtube.js
+        working-directory: misc/wyldtube
+        run: npm install --no-audit --no-fund && npm test
+
+      - name: Compilar el módulo de YouTube
+        run: make clean all
+
+      - name: Compilar WyldTube Mini (sysmodule)
+        run: make -C mini/sysmodule clean all
+
+      - name: Compilar el overlay
+        run: make -C mini/overlay clean all
+
+      - name: Preparar la tarjeta SD
+        run: |
+          set -e
+          rm -rf sd
+          mkdir -p sd/atmosphere/contents/4200000000005754/flags sd/switch/.overlays sd/config/wyldtube
+          cp -r deploy/atmosphere sd/
+          cp mini/sysmodule/wyldtube-mini.nsp sd/atmosphere/contents/4200000000005754/exefs.nsp
+          cp mini/sysmodule/toolbox.json sd/atmosphere/contents/4200000000005754/
+          touch sd/atmosphere/contents/4200000000005754/flags/boot2.flag
+          cp mini/overlay/wyldtube-mini.ovl sd/switch/.overlays/
+          cp mini/config/cacert.pem mini/config/clients.json sd/config/wyldtube/
+          mkdir -p sd/config/wyldtube/licencias
+          cp LICENSE sd/config/wyldtube/licencias/LICENSE-WyldTube-AGPL-3.0.txt
+          cp THIRD_PARTY_NOTICES.md sd/config/wyldtube/licencias/
+          cp mini/sysmodule/source/third_party/faad2/COPYING sd/config/wyldtube/licencias/COPYING-FAAD2-GPL-2.0.txt
+          cp mini/overlay/lib/libtesla/LICENSE sd/config/wyldtube/licencias/LICENSE-libtesla.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WyldTube-SD
+          path: sd/
+          include-hidden-files: true

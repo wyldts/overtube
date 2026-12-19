@@ -266,7 +266,8 @@ make -C mini/overlay          # overlay
 ```
 
 Necesita devkitPro (devkitA64 + libnx) con `switch-curl`, `switch-mbedtls`,
-`switch-libopus`, `switch-libvpx`, `switch-ffmpeg` y `switch-zlib`.
+`switch-libopus`, `switch-libvpx`, `switch-ffmpeg` y `switch-zlib`. GitHub Actions lo compila todo
+y prepara la SD con `.github/workflows/compilar.yml`.
 
 Pruebas del JavaScript:
 
