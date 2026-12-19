@@ -471,8 +471,9 @@ public:
         s_instance = this;
         g_before_resize = &YouTubeGui::BeforeResizeHook;
         wyld_memory::g_low_memory_hook = &YouTubeGui::LowMemoryHook;
-        // El Mini arranca en 240p: si se eligió 360p, se le recuerda.
-        if (g_quality360) yt::QueueCommand("calidad 360");
+        // El Mini lee la calidad de overlay.txt al arrancar; se le recuerda
+        // por si se cambió después.
+        yt::QueueCommand(g_quality360 ? "calidad 360" : "calidad 240");
         SelectChip(0);
     }
     ~YouTubeGui() {
@@ -603,7 +604,7 @@ private:
     void Send(VideoList& list) {
         const u64 now = NowNs();
         list.sent_at = now;
-        list.timeout = now + (list.kind == "history" ? 4000 : 9000) * yt::kMs;
+        list.timeout = now + (list.kind == "history" || list.kind == "cola" ? 4000 : 9000) * yt::kMs;
         ++list.attempts;
         list.sent_w = yt::G.thumb_w;
         const std::string size = yt::G.full ? " " + std::to_string(yt::G.thumb_w) : "";
@@ -613,6 +614,8 @@ private:
             yt::QueueCommand(list.kind + " " + list.arg + size);
         } else if (list.kind == "feed") {
             yt::QueueCommand("feed " + list.arg + size);
+        } else if (list.kind == "cola") {
+            yt::QueueCommand("cola" + size);
         } else {
             yt::QueueCommand("history" + size);
         }
@@ -661,13 +664,15 @@ private:
     }
 
     // --- Inicio ----------------------------------------------------------------
-    static constexpr int kChipCount = 8;
-    const char* ChipName(int chip) const {
+    static constexpr int kChipCount = 9;
+    static constexpr int kQueueChip = 4;
+    std::string ChipName(int chip) const {
         // Con sesión de YouTube, "Todo" son las recomendaciones de la cuenta.
         static const char* const names[kChipCount] = {"Todo", "Shorts", "Suscripciones",
-                                                      "Historial", "Música", "Videojuegos",
-                                                      "Noticias", "En directo"};
+                                                      "Historial", "Cola", "Música",
+                                                      "Videojuegos", "Noticias", "En directo"};
         if (chip == 0 && m_signed_in) return "Para ti";
+        if (chip == kQueueChip && m_state.queue > 0) return "Cola (" + std::to_string(m_state.queue) + ")";
         return names[chip];
     }
     void SelectChip(int chip) {
@@ -685,9 +690,10 @@ private:
         case 1: Request(m_home, "shorts", "shorts"); break;
         case 2: Request(m_home, "feed", "subs"); break;
         case 3: Request(m_home, "history", ""); break;
-        case 4: Request(m_home, "search", "música"); break;
-        case 5: Request(m_home, "search", "videojuegos"); break;
-        case 6: Request(m_home, "search", "noticias"); break;
+        case kQueueChip: ReloadQueue(); break;
+        case 5: Request(m_home, "search", "música"); break;
+        case 6: Request(m_home, "search", "videojuegos"); break;
+        case 7: Request(m_home, "search", "noticias"); break;
         default: Request(m_home, "search", "en directo"); break;
         }
     }
@@ -771,7 +777,7 @@ private:
         const bool already = m_state.video_id == video.id && VideoActive();
         m_watch_confirmed = already;
         if (!already) {
-            yt::QueueCommand("play " + video.id + " 0");
+            yt::QueueCommand("play " + video.id);  // sin segundo: donde se dejó
             m_state.state = "loading";
         }
         // Al cargar el vídeo, el Mini pide solo su "a continuación".
@@ -807,14 +813,15 @@ private:
         tsl::changeTo<PipGui>();
     }
 
-    static constexpr int kActionCount = 6;
+    static constexpr int kActionCount = 7;
     std::string ActionName(int action) const {
         switch (action) {
         case 0: return "-10 s";
         case 1: return m_state.state == "playing" ? "Pausar" : "Reproducir";
         case 2: return "+10 s";
-        case 3: return "Siguiente";
+        case 3: return m_state.queue > 0 ? "Siguiente (cola)" : "Siguiente";
         case 4: return "Ventana flotante";
+        case 5: return "Velocidad: " + SpeedName(m_state.speed);
         default: return m_state_autoplay ? "Automática: sí" : "Automática: no";
         }
     }
@@ -823,10 +830,19 @@ private:
         case 0: Seek(-10); break;
         case 1: TogglePlay(); break;
         case 2: Seek(10); break;
-        case 3:
-            if (!m_related.items.empty()) OpenWatch(m_related.items.front());
+        case 3: {
+            // Primero la cola; si no hay, lo primero de "A continuación".
+            ListVideo queued;
+            if (FirstInQueue(queued)) OpenWatch(queued);
+            else if (!m_related.items.empty()) OpenWatch(m_related.items.front());
             break;
+        }
         case 4: OpenPip(); break;
+        case 5:
+            m_state.speed = NextSpeed(m_state.speed);
+            yt::QueueCommand("speed " + std::to_string(m_state.speed));
+            ShowToast("Velocidad: " + SpeedName(m_state.speed));
+            break;
         default:
             m_state_autoplay = !m_state_autoplay;
             yt::QueueCommand(m_state_autoplay ? "autoplay 1" : "autoplay 0");
@@ -837,6 +853,78 @@ private:
         if (item == 0) OpenSearch(Current() == Screen::Results);
         else if (item == 1) SetFullscreen(!yt::G.full);
         else tsl::changeTo<MiniGui>();
+    }
+
+    // --- Cola -------------------------------------------------------------------
+    // El primero de la cola (cola.txt, lo escribe el Mini).
+    bool FirstInQueue(ListVideo& video) const {
+        const std::vector<std::string> lines = yt::ReadLines(WYLDTUBE_QUEUE_PATH, 1);
+        if (lines.empty()) return false;
+        const std::vector<std::string> parts = yt::SplitTabs(lines[0]);
+        if (parts.empty() || parts[0].size() != 11) return false;
+        video = ListVideo();
+        video.id = parts[0];
+        if (parts.size() > 1) video.title = yt::FontSafe(parts[1]);
+        if (parts.size() > 2) video.channel = yt::FontSafe(parts[2]);
+        return true;
+    }
+    // La pestaña Cola, pedida otra vez al Mini (tras añadir o quitar).
+    void ReloadQueue() {
+        m_home.Reset("cola", "");
+        Send(m_home);
+    }
+    // Añade un vídeo a la cola o, en la pestaña Cola, lo quita.
+    void ToggleQueue(VideoList& list, int index) {
+        if (index < 0 || index >= static_cast<int>(list.items.size())) return;
+        const ListVideo& item = list.items[index];
+        if (list.kind == "cola") {
+            yt::QueueCommand("cola-del " + item.id);
+            m_state.queue = std::max(0, m_state.queue - 1);
+            ShowToast("Quitado de la cola");
+            if (&list == &m_home) ReloadQueue();
+            return;
+        }
+        std::string line = item.id + "\t" + item.title + "\t" + item.channel + "\t" + item.duration;
+        for (char& c : line) if (c == '\n' || c == '\r') c = ' ';
+        yt::QueueCommand("cola-add", line);
+        ++m_state.queue;
+        ShowToast("Añadido a la cola (" + std::to_string(m_state.queue) + ")");
+    }
+    void QueueFocused() {
+        VideoList* list = ActiveList();
+        if (!list || m_zone != Zone::List) return;
+        ToggleQueue(*list, list->focus);
+    }
+
+    // --- Aviso breve abajo (cola, velocidad) ---------------------------------------
+    void ShowToast(const std::string& text) {
+        m_toast = text;
+        m_toast_until = NowNs() + 2000 * yt::kMs;
+    }
+    void DrawToast(tsl::gfx::Renderer* r);
+
+    // --- Lo ya visto de cada vídeo (posiciones.txt, lo escribe el Mini) ----------
+    struct Watched {
+        std::string id;
+        long long ms = 0;
+        long long duration = 0;
+    };
+    void LoadWatched() {
+        m_watched.clear();
+        for (const std::string& line : yt::ReadLines(WYLDTUBE_POSITIONS_PATH, 200)) {
+            const std::vector<std::string> parts = yt::SplitTabs(line);
+            if (parts.size() < 3 || parts[0].size() != 11) continue;
+            m_watched.push_back({parts[0], std::atoll(parts[1].c_str()), std::atoll(parts[2].c_str())});
+        }
+    }
+    // Parte vista (0 a 1) de un vídeo a medias, o 0.
+    float WatchedFraction(const std::string& id) const {
+        for (const Watched& item : m_watched) {
+            if (item.id == id) {
+                return item.duration > 0 ? std::min(1.0f, static_cast<float>(item.ms) / item.duration) : 0.0f;
+            }
+        }
+        return 0.0f;
     }
 
     // --- Geometría de las listas -------------------------------------------------
@@ -997,6 +1085,13 @@ private:
     u64 m_shoulder = 0;  // L o R pulsado solo: salta al soltarlo si no fue parte de un combo
     u64 m_repeat_at = 0;
     u64 m_held_dir = 0;
+    u64 m_touch_down_at = 0;
+    bool m_long_fired = false;  // mantener pulsado ya añadió a la cola (al soltar, nada más)
+    std::string m_toast;
+    u64 m_toast_until = 0;
+    std::vector<Watched> m_watched;
+    u64 m_next_watched = 0;
+    int m_mini_queue = -1;  // lo último que dijo el Mini de la cola
 };
 
 // -------------------------------------------------------------------------
@@ -1023,6 +1118,14 @@ void YouTubeGui::update() {
     if (now >= m_next_state) {
         m_next_state = now + 500 * yt::kMs;
         m_state = ReadState();
+        // La cola cambió en el Mini (sonó el primero, por ejemplo): la pestaña Cola se pone al día.
+        if (m_state.queue != m_mini_queue) {
+            m_mini_queue = m_state.queue;
+            if (Current() == Screen::Home && m_chip == kQueueChip && m_home.kind == "cola" &&
+                m_home.status != Status::Loading) {
+                ReloadQueue();
+            }
+        }
         m_state.title = yt::FontSafe(m_state.title);
         m_state.author = yt::FontSafe(m_state.author);
         std::string text;
@@ -1053,6 +1156,10 @@ void YouTubeGui::update() {
     if (now >= m_next_results) {
         m_next_results = now + 250 * yt::kMs;
         PollResults();
+    }
+    if (now >= m_next_watched) {
+        m_next_watched = now + 3000 * yt::kMs;
+        LoadWatched();
     }
     if (VideoActive() || Current() == Screen::Watch) {
         m_frames.Update();
@@ -1227,7 +1334,7 @@ void YouTubeGui::Apply(VideoList& list, const std::string& status, const std::st
 bool YouTubeGui::handleInput(u64 keysDown, u64 keysHeld, const HidTouchState&,
                              HidAnalogStickState, HidAnalogStickState) {
     const u64 now = NowNs();
-    if (keysDown & (HidNpadButton_A | HidNpadButton_X | HidNpadButton_Y | HidNpadButton_Plus |
+    if (keysDown & (HidNpadButton_A | HidNpadButton_X | HidNpadButton_Y | HidNpadButton_Plus | HidNpadButton_ZR |
                     HidNpadButton_AnyUp | HidNpadButton_AnyDown | HidNpadButton_AnyLeft | HidNpadButton_AnyRight)) {
         m_keys_by_touch = false;  // vuelve la cruceta: se ve otra vez su recuadro
     }
@@ -1251,6 +1358,7 @@ bool YouTubeGui::handleInput(u64 keysDown, u64 keysHeld, const HidTouchState&,
         if (search) TypeKey(" ");
         else OpenSearch(false);
     }
+    if ((keysDown & HidNpadButton_ZR) && !search) QueueFocused();  // añadir a la cola (o quitar)
     if (keysDown & HidNpadButton_Plus) {
         if (search) RunSearch(m_query);
         else tsl::changeTo<MiniGui>();
@@ -1460,6 +1568,8 @@ void YouTubeGui::HandleTouch(u64 now) {
                     (!yt::G.full || edge.x < yt::G.side_x)) m_touch_row = 2;
             }
             m_touch_scroll = m_touch_row == 1 ? m_chip_scroll : m_touch_row == 2 ? m_action_scroll : Scroll();
+            m_touch_down_at = now;
+            m_long_fired = false;
             m_erase_next = now + 450 * yt::kMs;
             m_erase_repeated = false;
             m_keys_by_touch = true;
@@ -1474,7 +1584,7 @@ void YouTubeGui::HandleTouch(u64 now) {
                     KeyAt(edge.x, std::max(edge.y, yt::G.key_y0), row, col)) {
                     Tap(edge.x, std::max(edge.y, yt::G.key_y0));
                 }
-            } else if (!m_touch_moved) {
+            } else if (!m_touch_moved && !m_long_fired) {
                 Tap(m_touch_x, m_touch_y);
             }
         }
@@ -1498,6 +1608,17 @@ void YouTubeGui::HandleTouch(u64 now) {
     const int dy = static_cast<int>(touch.touches[0].y) - m_touch_y;
     if (!m_touch_moved && (std::abs(dx) > yt::kSlop || std::abs(dy) > yt::kSlop)) {
         m_touch_moved = true;
+    }
+    // Mantener pulsado un vídeo: a la cola (en la pestaña Cola, quitarlo).
+    if (!m_touch_moved && !m_long_fired && m_touch_row == 0 && now - m_touch_down_at > 600 * yt::kMs &&
+        !(MiniBarVisible() && m_touch_y >= yt::G.H - yt::G.bar_h)) {
+        VideoList* list = ActiveList();
+        const int index = ItemAt(m_touch_x, m_touch_y);
+        if (list && index >= 0) {
+            m_long_fired = true;
+            list->focus = index;
+            ToggleQueue(*list, index);
+        }
     }
     if (!m_touch_moved) return;
     if (m_touch_row == 1) {
@@ -1669,12 +1790,18 @@ void YouTubeGui::DrawPillRow(tsl::gfx::Renderer* r, s32 x0, s32 y, s32 right, in
     }
     scroll = Clamp(scroll, 0, std::max<s32>(0, total - 8 - view));
     rects.clear();
+    // En pantalla completa la fila no puede pasar de su columna (la de la
+    // página del vídeo tiene la lista al lado); en la franja la corta la capa.
+    const bool clip = yt::G.full;
+    if (clip) r->enableScissoringInside(x0 - 6, y - 8, view + 12, 52);
     s32 x = x0 - scroll;
     for (int i = 0; i < count; ++i) {
         DrawPill(r, x, y, name(i), i == selected, focused && i == chosen);
-        rects.push_back({x, y - 4, widths[i], 40});
+        const s32 w = clip ? std::max<s32>(0, std::min<s32>(widths[i], right - x)) : widths[i];
+        rects.push_back({x, y - 4, w, 40});
         x += widths[i] + 8;
     }
+    if (clip) r->disableScissoring();
 }
 
 void YouTubeGui::DrawItem(tsl::gfx::Renderer* r, ListVideo& item, const Rect& rect, bool focused) {
@@ -1711,11 +1838,23 @@ void YouTubeGui::DrawItem(tsl::gfx::Renderer* r, ListVideo& item, const Rect& re
                                    r->a(yt::kFocus));
     }
     if (item.thumb.size() == g.ThumbPixels()) {
-        BlitScaled(r, item.thumb.data(), g.thumb_w, g.thumb_h, thumb_x, thumb_y, thumb_w, thumb_h);
+        // Agrandada (cuadrícula), con suavizado: repitiendo píxeles se veía pixelada.
+        if (thumb_w == g.thumb_w && thumb_h == g.thumb_h) {
+            BlitScaled(r, item.thumb.data(), g.thumb_w, g.thumb_h, thumb_x, thumb_y, thumb_w, thumb_h);
+        } else {
+            BlitSmooth(r, item.thumb.data(), g.thumb_w, g.thumb_h, thumb_x, thumb_y, thumb_w, thumb_h);
+        }
         MaskCorners(r, thumb_x, thumb_y, thumb_w, thumb_h, style == Style::Grid ? 10 : 6,
                     focused && style != Style::Grid ? 0xF333 : focused ? 0xF333 : 0xF111);
     } else {
         FillRoundRect(r, thumb_x, thumb_y, thumb_w, thumb_h, 6, r->a(yt::kSurface));
+    }
+    // A medias: barra roja abajo, como en YouTube.
+    const float watched = WatchedFraction(item.id);
+    if (watched > 0.0f) {
+        r->drawRect(thumb_x, thumb_y + thumb_h - 4, thumb_w, 4, r->a(tsl::Color(0x7, 0x7, 0x7, 0xD)));
+        r->drawRect(thumb_x, thumb_y + thumb_h - 4, std::max<s32>(3, static_cast<s32>(thumb_w * watched)), 4,
+                    r->a(yt::kRed));
     }
     if (!item.duration.empty()) {
         const bool live = item.duration == "EN DIRECTO" || item.duration == "LIVE";
@@ -1723,7 +1862,7 @@ void YouTubeGui::DrawItem(tsl::gfx::Renderer* r, ListVideo& item, const Rect& re
         const int size = style == Style::Grid ? 13 : 12;
         const s32 w = yt::TextWidth(r, label, size) + 8;
         const s32 bx = thumb_x + thumb_w - w - 5;
-        const s32 by = thumb_y + thumb_h - (size + 9);
+        const s32 by = thumb_y + thumb_h - (size + 9) - (watched > 0.0f ? 4 : 0);
         const bool red = live || item.duration == "Shorts";  // como en YouTube
         FillRoundRect(r, bx, by, w, size + 5, 4, r->a(red ? tsl::Color(0xC, 0x0, 0x0, 0xF) :
                                                        tsl::Color(0x0, 0x0, 0x0, 0xC)));
@@ -1757,6 +1896,12 @@ void YouTubeGui::DrawListStatus(tsl::gfx::Renderer* r, VideoList& list, s32 x, s
         r->drawString("Pulsa A (o toca aquí) para reintentar", false, x + 20, y + 76, 14,
                       r->a(yt::kText2));
     } else if (list.status == Status::Ok && list.items.empty()) {
+        if (list.kind == "cola") {
+            r->drawString("La cola está vacía.", false, x + 20, y + 50, 16, r->a(yt::kText2));
+            r->drawString("Mantén pulsado un vídeo (o ZR) para añadirlo.", false, x + 20, y + 76, 14,
+                          r->a(yt::kText2));
+            return;
+        }
         r->drawString(list.kind == "history" ? "Aún no has visto ningún vídeo." : "No hay resultados.",
                       false, x + 20, y + 50, 16, r->a(yt::kText2));
     }
@@ -1824,7 +1969,7 @@ void YouTubeGui::DrawChips(tsl::gfx::Renderer* r, s32 y) {
     yt::FillBg(r, 0, y, g.W, g.chips_h);
     const s32 x0 = g.full ? g.margin : 12;
     DrawPillRow(r, x0, y + 8, g.W - x0, kChipCount, m_chip, m_zone == Zone::Chips && !m_keys_by_touch, m_chip,
-                m_chip_scroll, m_chip_rects, [this](int i) { return std::string(ChipName(i)); });
+                m_chip_scroll, m_chip_rects, [this](int i) { return ChipName(i); });
 }
 
 void YouTubeGui::DrawMiniBar(tsl::gfx::Renderer* r) {
@@ -1972,7 +2117,7 @@ void YouTubeGui::DrawVideo(tsl::gfx::Renderer* r, s32 x, s32 y, s32 w, s32 h) {
                    y + (h - vh) / 2, vw, vh);
     } else {
         if (m_watch.thumb.size() == yt::G.ThumbPixels()) {
-            BlitScaled(r, m_watch.thumb.data(), yt::G.thumb_w, yt::G.thumb_h, x, y, w, h);
+            BlitSmooth(r, m_watch.thumb.data(), yt::G.thumb_w, yt::G.thumb_h, x, y, w, h);
         }
         if (mine && m_state.state == "error") {
             r->drawRect(x, y, w, h, r->a(tsl::Color(0, 0, 0, 0xB)));
@@ -2122,6 +2267,17 @@ void YouTubeGui::Draw(tsl::gfx::Renderer* r) {
         r->drawString("WyldTube Mini está parado: actívalo en ajustes (+).", false, x + 12, g.H - 92, 14,
                       r->a(yt::kText));
     }
+    DrawToast(r);
+}
+
+void YouTubeGui::DrawToast(tsl::gfx::Renderer* r) {
+    if (m_toast.empty() || NowNs() >= m_toast_until) return;
+    const yt::Geometry& g = yt::G;
+    const s32 w = std::min<s32>(g.W - 24, yt::TextWidth(r, m_toast, 15) + 36);
+    const s32 x = (g.W - w) / 2;
+    const s32 y = g.H - (MiniBarVisible() ? g.bar_h : 0) - 58;
+    FillRoundRect(r, x, y, w, 38, 12, r->a(tsl::Color(0x3, 0x3, 0x3, 0xF)));
+    r->drawString(yt::Ellipsize(r, m_toast, 15, w - 24).c_str(), false, x + 18, y + 25, 15, r->a(yt::kText));
 }
 
 void YouTubeElement::draw(tsl::gfx::Renderer* renderer) {

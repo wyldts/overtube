@@ -8,6 +8,7 @@
 #include "http.hpp"
 #include "innertube.hpp"
 #include "ipc_server.hpp"
+#include "stretch.hpp"
 #include "video.hpp"
 #include "webm.hpp"
 
@@ -47,6 +48,13 @@ private:
     void EnsureCues();
 
     void Feed();
+    // Audio decodificado hacia la salida (estirado si la velocidad no es 1x).
+    void PushAudio(const int16_t* pcm, std::size_t frames, int64_t start_ms);
+    void PushStretched(std::size_t frames);
+    // Aplica m_speed (los directos van siempre a 1x).
+    void ApplySpeed();
+    // Guarda por dónde va el vídeo actual (para seguir donde se dejó).
+    void RememberCurrent();
     // Directo: dónde va ahora (unos trozos por detrás de lo último publicado)
     // y lo más antiguo que aún se puede ver; ClampLive deja target entre los dos.
     int64_t LiveEdgeMs() const;
@@ -76,6 +84,16 @@ private:
     AacDecoder m_aac;
     bool m_aac_ready = false;
     std::vector<int16_t> m_pcm;
+    // Velocidad: la elegida y la que se aplica ahora (los directos, a 100).
+    TimeStretch m_stretch;
+    std::vector<int16_t> m_stretched;
+    int m_speed = 100;
+    int m_speed_now = 100;
+    bool m_stretch_started = false;
+    int64_t m_stretch_base_ms = 0;     // instante del vídeo de la primera muestra estirada
+    int64_t m_stretch_out_frames = 0;  // fotogramas estirados desde entonces
+    int64_t m_next_position_save_ms = 0;
+    int m_queue_count = 0;             // vídeos en la cola (cola.txt)
 
     State m_state = State::Idle;
     std::string m_video_id;

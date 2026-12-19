@@ -25,9 +25,13 @@ extern "C" {
     u32 __nx_applet_type = AppletType_None;
     u32 __nx_fs_num_sessions = 1;
 
-    // Montón fijo y pequeño: lo que sobra es para el juego.
-    constexpr std::size_t kInnerHeapSize = 0xE00000;  // 14 MiB (audio + vídeo de la ventana)
-    alignas(0x1000) char nx_inner_heap[kInnerHeapSize];
+    // Montón: se pide al arrancar (svcSetHeapSize), entre 14 y 20 MiB según
+    // lo que le quede libre al sistema, dejándole siempre 12 MiB. Con 18 MiB o
+    // más cabe el vídeo de 360p con las listas a la vez (con 14, a 240p).
+    constexpr std::size_t kMinHeapSize = 0xE00000;   // 14 MiB (lo de antes de la 1.10.0)
+    constexpr std::size_t kMaxHeapSize = 0x1200000;  // 18 MiB
+    constexpr std::size_t kKeepSystemFree = 0xC00000;  // 12 MiB para el sistema
+    constexpr std::size_t kHeapStep = 0x200000;      // svcSetHeapSize va de 2 en 2 MiB
 
     void __libnx_initheap(void);
     void __appInit(void);
@@ -50,7 +54,9 @@ extern "C" {
     void __wrap_abort(void);
 }
 
-extern const std::size_t g_heap_size = kInnerHeapSize;
+std::size_t g_heap_size = 0;
+std::size_t g_heap_free_at_start = 0;  // memoria libre del sistema al apartar el heap
+std::size_t g_heap_first_try = 0;      // primer tamaño pedido
 
 namespace {
     // Escribe el informe con el sistema de archivos a pelo (sin newlib: el
@@ -147,8 +153,8 @@ void __libnx_exception_handler(ThreadExceptionDump* ctx) {
     }
     // Qué hay en el heap donde apuntan los registros (p. ej. el «handle» de
     // un archivo o socket estropeado) y qué dispositivos de newlib hay.
-    const u64 heap_lo = reinterpret_cast<u64>(nx_inner_heap);
-    const u64 heap_hi = heap_lo + kInnerHeapSize - 16;
+    const u64 heap_lo = reinterpret_cast<u64>(fake_heap_start);
+    const u64 heap_hi = reinterpret_cast<u64>(fake_heap_end) - 16;
     for (int i = 0; i < 29 && n > 0 && n < static_cast<int>(sizeof(text)) - 80; ++i) {
         const u64 value = ctx->cpu_gprs[i].x;
         if (value < heap_lo || value > heap_hi || (value & 7)) continue;
@@ -172,8 +178,29 @@ void __libnx_exception_handler(ThreadExceptionDump* ctx) {
 }
 
 void __libnx_initheap(void) {
-    fake_heap_start = nx_inner_heap;
-    fake_heap_end = nx_inner_heap + kInnerHeapSize;
+    std::size_t size = kMaxHeapSize;
+    u64 total = 0, used = 0;
+    if (R_SUCCEEDED(svcGetSystemInfo(&total, SystemInfoType_TotalPhysicalMemorySize, INVALID_HANDLE,
+                                     PhysicalMemorySystemInfo_System)) &&
+        R_SUCCEEDED(svcGetSystemInfo(&used, SystemInfoType_UsedPhysicalMemorySize, INVALID_HANDLE,
+                                     PhysicalMemorySystemInfo_System)) && total > used) {
+        const u64 free_bytes = total - used;
+        g_heap_free_at_start = static_cast<std::size_t>(free_bytes);
+        const u64 can_take = free_bytes > kKeepSystemFree ? free_bytes - kKeepSystemFree : 0;
+        if (can_take < size) size = static_cast<std::size_t>(can_take) & ~(kHeapStep - 1);
+    }
+    if (size < kMinHeapSize) size = kMinHeapSize;
+    void* address = nullptr;
+    g_heap_first_try = size;
+    for (; size >= kMinHeapSize; size -= kHeapStep) {
+        if (R_SUCCEEDED(svcSetHeapSize(&address, size))) {
+            fake_heap_start = static_cast<char*>(address);
+            fake_heap_end = static_cast<char*>(address) + size;
+            g_heap_size = size;
+            return;
+        }
+    }
+    diagAbortWithResult(MAKERESULT(Module_Libnx, LibnxError_HeapAllocFailed));
 }
 
 void __appInit(void) {

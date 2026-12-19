@@ -40,6 +40,8 @@ private:
     bool Fetch(const std::string& kind, const std::string& arg, std::vector<VideoItem>& items,
                std::string& error);
     bool Cancelled();
+    // Si toca, mira en GitHub si hay una versión más nueva (actualizacion.txt).
+    void CheckForUpdate();
     void WriteResults(const std::string& kind, const std::string& arg, const char* status,
                       const std::string& error, const std::vector<VideoItem>& items,
                       std::size_t thumbs, int thumb_width);
@@ -61,4 +63,5 @@ private:
     // La última lista de Shorts: "a continuación" de uno de ellos son los que
     // vienen detrás (YouTube solo da vídeos normales).
     std::vector<VideoItem> m_shorts;
+    int64_t m_next_update_check_ms = 0;  // solo el hilo de listas
 };

@@ -104,7 +104,7 @@ namespace tsl {
         extern u16 FramebufferHeight;           ///< Height of the framebuffer
         extern u64 launchCombo;                 ///< Overlay activation key combo
         // WyldTube: combo directo de este overlay (el de Ultrahand en
-        // overlays.ini, key_combo; por defecto R+DDOWN). Hace lo mismo que
+        // overlays.ini, key_combo; por defecto L+R+DDOWN). Hace lo mismo que
         // launchCombo mientras este overlay está cargado. Se compara exacto
         // (solo esos botones), como hace Ultrahand.
         extern u64 directCombo;
@@ -4169,7 +4169,7 @@ namespace tsl::cfg {
     volatile u32 FrameCounter = 0;
     bool LastResizeFailed = false;
     u64 launchCombo = HidNpadButton_L | HidNpadButton_Down | HidNpadButton_StickR;
-    u64 directCombo = HidNpadButton_R | HidNpadButton_Down;
+    u64 directCombo = HidNpadButton_L | HidNpadButton_R | HidNpadButton_Down;
     u64 cardCombo = HidNpadButton_StickL | HidNpadButton_StickR;
     std::atomic<int> ComboRequest{0};
     void (*ComboHandler)(int request) = nullptr;

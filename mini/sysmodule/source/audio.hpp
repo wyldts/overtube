@@ -39,12 +39,17 @@ public:
     bool PendingEmpty() const { return m_pending_frames == 0; }
 
     void SetVolume(int percent);
+    // Velocidad del vídeo (por ciento): cuánto avanza el vídeo por cada
+    // segundo que suena. El audio ya llega estirado (TimeStretch); esto solo
+    // cambia la cuenta de la posición. Cambiarla pide un Flush antes.
+    void SetSpeed(int percent) { m_speed = percent > 0 ? percent : 100; }
 
 private:
     struct Block {
         AudioOutBuffer buffer;
         int16_t* samples = nullptr;
         int64_t start_ms = 0;
+        int64_t media_ms = 0;  // tiempo del vídeo que ocupa (según la velocidad)
         std::size_t frames = 0;
         bool queued = false;
     };
@@ -67,4 +72,5 @@ private:
     int64_t m_clock_ms = 0;         // posición en el instante m_clock_at
     int64_t m_clock_at = 0;         // 0 = aún no suena nada desde el último Flush
     float m_software_gain = 1.0f;   // si audout no deja cambiar el volumen
+    int m_speed = 100;
 };

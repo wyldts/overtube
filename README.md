@@ -15,7 +15,7 @@ nombre de WyldTube (el servicio WyldTube Mini, la carpeta `config/wyldtube` y el
   YouTube para que puedas abrir otro juego (se puede desactivar). Al volver a
   abrir YouTube, el vídeo sigue en el mismo segundo.
 - **Ventana de vídeo encima del juego (PiP)**: desde el overlay, el vídeo se
-  ve en una ventana (240p, o 360p de prueba desde la 1.7.0; sincronizado con
+  ve en una ventana (360p desde la 1.10.0, o 240p; sincronizado con
   el audio) mientras juegas; el juego sigue recibiendo los botones. Se arrastra con el dedo y se
   queda donde la sueltas; también hay cuatro posiciones y tres tamaños.
 - **OverTube: YouTube dentro del overlay** (desde la 1.6.0; con ese nombre
@@ -36,9 +36,16 @@ nombre de WyldTube (el servicio WyldTube Mini, la carpeta `config/wyldtube` y el
 - **Ajustes rápidos** (1.9.0): como el menú de acceso rápido de la consola,
   pero dentro de OverTube, que va fluido con el vídeo sonando: hora, batería,
   Wi-Fi, brillo, brillo automático, modo avión y apagar la pantalla.
+- **Cola, seguir donde lo dejaste y velocidad** (1.10.0): mantén pulsado un
+  vídeo (o ZR) para ponerlo en la cola («Reproducir a continuación»); cada
+  vídeo sigue en el segundo en que lo dejaste, con una barra roja en la
+  miniatura; y el vídeo se puede ver de 0,75x a 2x sin que cambie el tono de
+  la voz.
+- **Aviso de versiones nuevas** (1.10.0): en «Ayuda y créditos» sale cuando
+  hay una versión nueva de OverTube en GitHub (se puede desactivar).
 - **Panel de ajustes y diagnóstico** en español dentro de YouTube.
 
-> **Beta, no oficial.** OverTube no tiene relación con YouTube ni con Google
+> **No oficial.** OverTube no tiene relación con YouTube ni con Google
 > ni con Nintendo. Usa APIs internas de YouTube que pueden cambiar o dejar de
 > funcionar en cualquier momento, y su uso puede ir contra las condiciones de
 > YouTube. Si inicias sesión, mejor con una cuenta secundaria: la clave de la
@@ -52,7 +59,7 @@ nombre de WyldTube (el servicio WyldTube Mini, la carpeta `config/wyldtube` y el
 | ![Ventana de vídeo encima del juego](docs/capturas/01-ventana-sobre-juego.jpg) | ![Controles de la ventana](docs/capturas/02-controles-ventana.jpg) |
 | Ventana de vídeo encima del juego | Sus controles: ampliar, ±10 s, pausa, ajustes y cerrar |
 | ![YouTube dentro del overlay](docs/capturas/03-youtube-sobre-juego.jpg) | ![Página del vídeo](docs/capturas/04-reproduciendo.jpg) |
-| OverTube en la franja, con el juego al lado | Página del vídeo con «A continuación» |
+| OverTube en la franja, con el juego al lado (la barra roja: lo que ya viste) | Página del vídeo con «A continuación» |
 | ![Búsqueda](docs/capturas/05-busqueda.jpg) | ![Pantalla completa](docs/capturas/06-pantalla-completa.jpg) |
 | Búsqueda con teclado táctil | Pantalla completa, en cuadrícula |
 | ![Vídeo a pantalla completa](docs/capturas/07-video-pantalla-completa.jpg) | ![Ajustes de OverTube](docs/capturas/08-ajustes.jpg) |
@@ -61,6 +68,8 @@ nombre de WyldTube (el servicio WyldTube Mini, la carpeta `config/wyldtube` y el
 | Ajustes rápidos | Más ajustes |
 | ![Tarjeta de reproducción](docs/capturas/11-tarjeta.jpg) | ![En otro juego](docs/capturas/12-otro-juego.jpg) |
 | Tarjeta de reproducción (L3 + R3) | La ventana en otro juego |
+| ![Cola](docs/capturas/13-cola.jpg) | ![Velocidad](docs/capturas/14-velocidad.jpg) |
+| La cola («Reproducir a continuación») | Página del vídeo con «Siguiente (cola)» y la velocidad |
 
 ## Instalación
 
@@ -98,12 +107,16 @@ no la tienes, el módulo de YouTube del ZIP no hace nada.
 | Ajustes rápidos | En los ajustes, "Ajustes rápidos": brillo, brillo automático, modo avión, apagar la pantalla (cualquier botón o toque la enciende), hora, batería y Wi-Fi |
 | Volver al menú desde la ventana | El combo del overlay; B en el menú vuelve a la ventana |
 | Quitar la ventana | La X de la ventana; o en los ajustes, "Ventana de vídeo" → "Quitar ventana" |
-| Abrir YouTube en el overlay | En Ultrahand, la entrada **OverTube**; o directamente R + ↓ (desde la segunda vez, ver abajo) |
+| Abrir YouTube en el overlay | En Ultrahand, la entrada **OverTube**; o directamente L + R + ↓ (desde la segunda vez, ver abajo) |
 | Tarjeta de reproducción | L3 + R3 (pulsar los dos sticks): sale arriba a la derecha con la miniatura, el título, la barra (arrástrala para saltar), −10 s, pausa, +10 s, siguiente y la rueda de ajustes. Con el mando: A pausa, ← / → 10 s, R siguiente, Y ajustes, X abre OverTube. Se cierra con B, con el mismo combo o tocando fuera; si estaba la ventana flotante, vuelve |
 | Buscar | La lupa (o X); escribe con el teclado o el táctil. Y borra, X pone un espacio, + busca |
 | Teclado táctil | La tecla se marca y se ve en grande bajo el dedo; cuenta al levantarlo, así que puedes deslizar hasta la buena. Mantén "Borrar" para borrar seguido; la × de la caja vacía la búsqueda |
 | Pantalla completa / franja | El icono de al lado de la rueda, o en los ajustes "Ventana de vídeo" → "Pantalla completa" |
-| Calidad del vídeo | En los ajustes, "Ventana de vídeo" → "Calidad": 240p (lo seguro) o 360p (prueba) |
+| Calidad del vídeo | En los ajustes, "Ventana de vídeo" → "Calidad": 360p (por defecto) o 240p |
+| Poner un vídeo en la cola | Mantén pulsado el vídeo en una lista (o ZR con él marcado). La ficha «Cola» del inicio los enseña; ahí, mantenerlo pulsado lo quita. Al terminar un vídeo, o con «Siguiente», suena el primero de la cola |
+| Seguir donde lo dejaste | Automático: al abrir un vídeo que ya habías empezado sigue en ese segundo (un poco antes). La barra roja de la miniatura dice cuánto viste |
+| Velocidad | En los ajustes, «Más ajustes» → «Velocidad» (1x, 1,25x, 1,5x, 1,75x, 2x, 0,75x); también en la página del vídeo. Los directos van siempre a 1x |
+| Aviso de versiones nuevas | En los ajustes, «Ayuda y créditos»: dice «Nueva vX» si hay una. Se desactiva en «Ayuda y créditos» → «Avisos de versiones» |
 | Si el Mini se ha parado | OverTube lo vuelve a lanzar solo; si no, en los ajustes "Servicio Mini" (A) |
 | Iniciar sesión en YouTube | En los ajustes, "Cuenta" (A): abre youtube.com/activate en el móvil o el PC y escribe el código que sale. Para cerrar la sesión, A dos veces en la misma opción |
 | Ver un directo | Ficha "En directo" del inicio, o búscalo; en vez del tiempo sale «EN DIRECTO». R no adelanta más allá de lo emitido; L retrocede |
@@ -114,9 +127,11 @@ no la tienes, el módulo de YouTube del ZIP no hace nada.
 | Aviso y licencias | En los ajustes, "Ayuda y créditos" → "Aviso y licencias" (A) |
 | Seguir viendo encima del juego | En la página del vídeo, "Ventana flotante". Mientras se ve, el táctil es de la ventana; para tocar el juego, escóndela en un borde (arrástrala contra él) o ciérrala |
 
-Los combos de OverTube (R + ↓) y de la tarjeta (L3 + R3) se apuntan en
+Los combos de OverTube (L + R + ↓) y de la tarjeta (L3 + R3) se apuntan en
 Ultrahand la primera vez que abres OverTube desde su menú; desde entonces
-funcionan en cualquier juego. Si otro overlay ya usaba uno de esos combos, no
+funcionan en cualquier juego. Hasta la 1.9.1 el combo de OverTube era R + ↓,
+que algunos juegos también usan; al actualizar se cambia solo a L + R + ↓
+(si lo habías cambiado tú a otro, se respeta). Si otro overlay ya usaba uno de esos combos, no
 se toca. Para cambiarlos: Ultrahand → OverTube → Y ("Key Combo" y "Launch
 Modes"). En los ajustes de OverTube se ven los que están puestos.
 
@@ -170,7 +185,8 @@ vez anterior queda en `config/wyldtube/log_anterior.txt`.
    360p con la orden `calidad 360`, que manda OverTube si se elige) en
    MPEG-TS (`ts.cpp`), decodificado con el decodificador H.264 de ffmpeg
    (switch-ffmpeg de devkitPro) enlazado solo, sin la lista de códecs
-   (`h264.cpp`): ocupa unos 2,3 MB de código y otros 2,3 MB de memoria al
+   (`h264.cpp`). Desde la 1.10.0 el 360p es lo normal (se elige en
+   `overlay.txt`, `calidad=360|240`): ocupa unos 2,3 MB de código y otros 2,3 MB de memoria al
    decodificar. Las listas se guardan
    comprimidas (`hls.cpp`). Un cliente bloqueado se deja de usar 30 minutos.
    No todos los vídeos traen lista HLS.
@@ -271,23 +287,50 @@ vez anterior queda en `config/wyldtube/log_anterior.txt`.
    el menú HOME (qlaunch) y reiniciar la consola. El menú de acceso rápido del
    sistema (mantener HOME) no se puede sustituir desde un overlay.
 
-Protocolo de órdenes: `<secuencia> play <id> <segundo> | pause | resume |
+15. **Cola, posiciones y velocidad** (1.10.0): `cola-add` y `cola-first`
+   (con la línea del vídeo en `query.txt`), `cola-del <id>` y `cola-clear`
+   cambian `config/wyldtube/cola.txt` (hasta 50); `history cola` la lista.
+   `next` y el final de un vídeo toman antes el primero de la cola. El Mini
+   guarda cada 15 s, al pausar y al parar, el segundo de los vídeos de más de
+   30 s en `posiciones.txt` (hasta 200; al acabar uno se borra), y `play <id>`
+   sin segundo sigue ahí. `speed <75-200>` cambia la velocidad con WSOLA
+   (`stretch.cpp`: trozos de 1536 muestras con ventana de Hann que se solapan
+   a la mitad, buscando ±384 muestras el punto más parecido), así que el tono
+   no cambia; el reloj del audio cuenta en tiempo del vídeo. `state.txt` lleva
+   `speed=` y `queue=`.
+
+16. **Ahorro de batería y memoria** (1.10.0): con la ventana escondida en el
+   borde, OverTube pide los fotogramas solo para saber la hora (bit 63 del
+   tamaño pedido, `WYLDTUBE_FRAME_INFO_ONLY`), así que el Mini deja de
+   decodificar vídeo. El Mini aparta su memoria al arrancar según lo que deja
+   libre el sistema: entre 14 y 20 MB, siempre dejando 12 MB libres; con
+   menos de 18 MB se queda en 240p. Las miniaturas se reducen con media de
+   píxeles y tramado ordenado, en vez de saltar píxeles.
+
+17. **Aviso de versiones** (1.10.0, `browse.cpp`): 2 minutos después de
+   arrancar, y después una vez al día, el Mini pregunta a la API pública de
+   GitHub cuál es la última versión de OverTube y la deja en
+   `actualizacion.txt`. Solo se manda la versión instalada (en el
+   User-Agent), nada de la cuenta ni del historial. Si existe
+   `sin_avisos.txt` no se pregunta.
+
+Protocolo de órdenes: `<secuencia> play <id> [segundo] | pause | resume |
 toggle | stop | seek <±segundos> | volume <0-100> | game-volume <0-100> | mix <overtube|game> <0-100> | replay | autoplay <0/1> |
 search [192] | shorts [192] | related <id> [192] | inicio <id> [192] | history [192] | feed <home|subs> [192] |
-login | login-cancel | logout | calidad <240|360> | restart-ovl | next`.
+login | login-cancel | logout | calidad <240|360> | restart-ovl | next | speed <75-200> |
+cola-add | cola-first | cola-del <id> | cola-clear | history cola`.
 
 ## Límites
 
-- La ventana encima del juego es de **240p** (o 144p) y con 4 bits por canal
-  de color. El 360p funciona, pero con el vídeo, las listas y las miniaturas a
-  la vez el Mini llega al límite de sus 14 MB: por eso es opcional («prueba»).
-  Si la memoria se agota, el Mini usa una reserva de emergencia y vuelve solo
-  a 240p hasta que se reinicie. Más resolución no cabe en la memoria del
+- La ventana encima del juego es de **360p** (o 240p / 144p, según el vídeo
+  y la memoria) y con 4 bits por canal de color (con tramado). Si el sistema
+  no deja memoria para 360p, o se agota, el Mini usa 240p (y una reserva de
+  emergencia) hasta que se reinicie. Más resolución no cabe en la memoria del
   sistema ni en la CPU que queda libre fuera del juego.
 - Un navegador o la propia app de YouTube no pueden quedarse abiertos a la
   vez que un juego (la Switch solo ejecuta una aplicación), por eso el vídeo
   sobre juegos lo dibuja un overlay.
-- El Mini usa unos 16 MB de la memoria del **sistema** y el núcleo 3 de la CPU
+- El Mini usa entre 16 y 22 MB de la memoria del **sistema** y el núcleo 3 de la CPU
   (el del sistema). No toca la memoria ni los núcleos del juego, también con
   overclock (sys-clk).
 - Si YouTube bloquea a todos los clientes y el vídeo no trae lista HLS, el

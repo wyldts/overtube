@@ -89,8 +89,7 @@ void AudioOut::Reclaim() {
             if (&block.buffer == released && block.queued) {
                 block.queued = false;
                 --m_queued;
-                m_position_ms = block.start_ms +
-                    static_cast<int64_t>(block.frames) * 1000 / kSampleRate;
+                m_position_ms = block.start_ms + block.media_ms;
                 m_clock_ms = m_position_ms;
                 m_clock_at = NowMs();
                 break;
@@ -121,7 +120,10 @@ void AudioOut::Submit(std::size_t frames) {
             free_block->samples[i] = static_cast<int16_t>((m_pending[i] * gain) >> 16);
         }
     }
+    const int64_t media_ms =
+        static_cast<int64_t>(frames) * 1000 * m_speed / (100LL * kSampleRate);
     free_block->start_ms = m_pending_start_ms;
+    free_block->media_ms = media_ms;
     free_block->frames = frames;
     free_block->buffer.next = nullptr;
     free_block->buffer.data_size = samples * sizeof(int16_t);
@@ -141,7 +143,7 @@ void AudioOut::Submit(std::size_t frames) {
     // Lo que sobra pasa a ser el principio de lo pendiente.
     m_pending.erase(m_pending.begin(), m_pending.begin() + samples);
     m_pending_frames -= frames;
-    m_pending_start_ms += static_cast<int64_t>(frames) * 1000 / kSampleRate;
+    m_pending_start_ms += media_ms;
 }
 
 void AudioOut::Pump() {
@@ -200,9 +202,9 @@ int64_t AudioOut::SmoothPositionMs() const {
     if (m_clock_at == 0 || m_queued == 0) {
         return m_position_ms;
     }
-    int64_t elapsed = NowMs() - m_clock_at;
+    int64_t elapsed = (NowMs() - m_clock_at) * m_speed / 100;
     // Como mucho un bloque: si el audio se atasca, el vídeo espera.
-    const int64_t block_ms = static_cast<int64_t>(kBlockFrames) * 1000 / kSampleRate;
+    const int64_t block_ms = static_cast<int64_t>(kBlockFrames) * 1000 * m_speed / (100LL * kSampleRate);
     if (elapsed > block_ms) {
         elapsed = block_ms;
     }

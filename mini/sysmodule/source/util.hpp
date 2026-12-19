@@ -26,4 +26,6 @@ int64_t NowMs();
 extern volatile bool g_low_memory;
 
 // Tamaño del montón del Mini (main.cpp).
-extern const std::size_t g_heap_size;
+extern std::size_t g_heap_size;           // el montón que se consiguió al arrancar
+extern std::size_t g_heap_free_at_start;  // memoria libre del sistema en ese momento
+extern std::size_t g_heap_first_try;      // primer tamaño pedido

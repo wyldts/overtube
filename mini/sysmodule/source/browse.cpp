@@ -68,10 +68,12 @@ namespace {
         return true;
     }
 
-    std::vector<VideoItem> ReadHistory() {
+    // Historial y cola: líneas <id>\t<título>\t<canal>[\t<duración>] (la
+    // duración, solo en la cola).
+    std::vector<VideoItem> ReadHistory(const char* path = WYLDTUBE_HISTORY_PATH) {
         std::vector<VideoItem> items;
         std::string text;
-        if (!ReadWholeFile(WYLDTUBE_HISTORY_PATH, text, 64 * 1024)) {
+        if (!ReadWholeFile(path, text, 64 * 1024)) {
             return items;
         }
         std::size_t pos = 0;
@@ -87,13 +89,44 @@ namespace {
             item.id = line.substr(0, a);
             item.title = line.substr(a + 1, b - a - 1);
             item.channel = line.substr(b + 1);
+            if (!item.channel.empty() && item.channel.back() == '\r') item.channel.pop_back();
+            const std::size_t c = item.channel.find('\t');
+            if (c != std::string::npos) {
+                item.duration = item.channel.substr(c + 1);
+                item.channel.resize(c);
+            }
             if (ValidId(item.id)) items.push_back(item);
         }
         return items;
     }
 }
 
+namespace {
+    constexpr int64_t kFirstUpdateCheckMs = 120000;          // 2 min tras arrancar
+    constexpr int64_t kUpdateRetryMs = 15 * 60 * 1000;       // sin red: otra vez en 15 min
+    constexpr int64_t kUpdateIntervalMs = 24 * 3600 * 1000;  // y luego una vez al día
+
+    // "v1.10.2" -> {1, 10, 2}.
+    void ParseVersion(const std::string& text, int out[3]) {
+        out[0] = out[1] = out[2] = 0;
+        const char* p = text.c_str();
+        while (*p && (*p < '0' || *p > '9')) ++p;
+        std::sscanf(p, "%d.%d.%d", &out[0], &out[1], &out[2]);
+    }
+
+    bool Newer(const std::string& candidate, const std::string& current) {
+        int a[3], b[3];
+        ParseVersion(candidate, a);
+        ParseVersion(current, b);
+        for (int i = 0; i < 3; ++i) {
+            if (a[i] != b[i]) return a[i] > b[i];
+        }
+        return false;
+    }
+}
+
 bool Browser::Start() {
+    m_next_update_check_ms = NowMs() + kFirstUpdateCheckMs;
     mutexInit(&m_mutex);
     condvarInit(&m_wake);
     if (!m_http.Init()) {
@@ -173,7 +206,15 @@ void Browser::Run() {
     for (;;) {
         mutexLock(&m_mutex);
         while (!m_quit && !m_pending) {
-            condvarWait(&m_wake, &m_mutex);
+            const int64_t now = NowMs();
+            if (now >= m_next_update_check_ms) {
+                mutexUnlock(&m_mutex);
+                CheckForUpdate();
+                mutexLock(&m_mutex);
+                continue;
+            }
+            condvarWaitTimeout(&m_wake, &m_mutex,
+                               static_cast<u64>(m_next_update_check_ms - now) * 1'000'000ULL);
         }
         if (m_quit) {
             mutexUnlock(&m_mutex);
@@ -214,8 +255,8 @@ void Browser::WriteResults(const std::string& kind, const std::string& arg, cons
 
 bool Browser::Fetch(const std::string& kind, const std::string& arg,
                     std::vector<VideoItem>& items, std::string& error) {
-    if (kind == "history") {
-        items = ReadHistory();
+    if (kind == "history" || kind == "cola") {
+        items = ReadHistory(kind == "cola" ? WYLDTUBE_QUEUE_PATH : WYLDTUBE_HISTORY_PATH);
         if (items.size() > WYLDTUBE_MAX_RESULTS) items.resize(WYLDTUBE_MAX_RESULTS);
         return true;
     }
@@ -344,5 +385,58 @@ void Browser::Serve(const std::string& kind, const std::string& arg, int thumb_w
         if ((i + 1) % 3 == 0 || i + 1 == items.size()) {
             WriteResults(kind, arg, "ok", "", items, i + 1, thumb_width);
         }
+    }
+}
+
+// Una vez al día (y a los 2 minutos de arrancar) mira la última versión
+// publicada de OverTube en GitHub. Si es más nueva, la deja en
+// actualizacion.txt para que el overlay lo diga. Con sin_avisos.txt no mira.
+void Browser::CheckForUpdate() {
+    const int64_t now = NowMs();
+    std::string unused;
+    if (ReadWholeFile(WYLDTUBE_NO_UPDATE_CHECK_PATH, unused, 64)) {
+        m_next_update_check_ms = now + 3600 * 1000;  // por si se vuelve a activar
+        return;
+    }
+    Http::Response response;
+    const bool ok = m_http.Request("https://api.github.com/repos/wyldts/overtube/releases/latest",
+                                   {"User-Agent: OverTube/" WYLDTUBE_MINI_VERSION,
+                                    "Accept: application/vnd.github+json"},
+                                   nullptr, nullptr, 256 * 1024, response);
+    m_http.Exit();
+    m_http.Init();
+    if (ok && response.status == 404) {
+        // Aún no hay ninguna versión estable (solo de prueba): nada que avisar.
+        m_next_update_check_ms = now + kUpdateIntervalMs;
+        WriteWholeFile(WYLDTUBE_UPDATE_PATH, "", 0);
+        Log("versiones: no hay ninguna publicada");
+        return;
+    }
+    if (!ok || response.status != 200) {
+        Log("versiones: no se pudo mirar (%s)", response.error.empty() ?
+            std::to_string(response.status).c_str() : response.error.c_str());
+        m_next_update_check_ms = now + kUpdateRetryMs;
+        return;
+    }
+    m_next_update_check_ms = now + kUpdateIntervalMs;
+    const std::string key = "\"tag_name\":\"";
+    const std::size_t start = response.body.find(key);
+    const std::size_t end = start == std::string::npos ? start :
+                            response.body.find('"', start + key.size());
+    if (end == std::string::npos) {
+        Log("versiones: respuesta sin versión");
+        return;
+    }
+    const std::string tag = response.body.substr(start + key.size(), end - start - key.size());
+    if (Newer(tag, WYLDTUBE_MINI_VERSION)) {
+        int v[3];
+        ParseVersion(tag, v);
+        char text[48];
+        const int size = std::snprintf(text, sizeof(text), "version=%d.%d.%d\n", v[0], v[1], v[2]);
+        WriteWholeFile(WYLDTUBE_UPDATE_PATH, text, static_cast<std::size_t>(size));
+        Log("versiones: hay una nueva (%s)", tag.c_str());
+    } else {
+        WriteWholeFile(WYLDTUBE_UPDATE_PATH, "", 0);
+        Log("versiones: al día (%s)", tag.c_str());
     }
 }

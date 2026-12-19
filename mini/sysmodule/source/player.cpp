@@ -2,6 +2,7 @@
 
 #include "account.hpp"
 #include "game_volume.hpp"
+#include "hls.hpp"
 #include "system_volume.hpp"
 #include "app_control.hpp"
 
@@ -75,9 +76,162 @@ namespace {
         }
         return true;
     }
+
+    // ---- Seguir donde lo dejaste (posiciones.txt) ----
+    struct SavedPosition {
+        std::string id;
+        long long ms = 0;
+        long long duration = 0;
+    };
+    constexpr std::size_t kMaxPositions = 200;
+    constexpr int64_t kMinResumeMs = 30000;  // antes de esto se empieza desde el principio
+    constexpr int64_t kEndMarginMs = 30000;  // en los últimos 30 s ya cuenta como visto
+    constexpr int64_t kPositionSaveMs = 15000;
+    constexpr std::size_t kHeapFor360 = 16 * 1024 * 1024;  // 360p con listas: unos 16,5 MB
+
+    std::vector<std::string> ReadLinesOf(const char* path, std::size_t max_bytes) {
+        std::vector<std::string> lines;
+        std::string text;
+        if (!ReadWholeFile(path, text, max_bytes)) return lines;
+        std::size_t pos = 0;
+        while (pos < text.size()) {
+            std::size_t end = text.find('\n', pos);
+            if (end == std::string::npos) end = text.size();
+            std::string line = text.substr(pos, end - pos);
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            if (!line.empty()) lines.push_back(line);
+            pos = end + 1;
+        }
+        return lines;
+    }
+
+    void WriteLinesTo(const char* path, const std::vector<std::string>& lines) {
+        std::string text;
+        for (const std::string& line : lines) text += line + "\n";
+        WriteWholeFile(path, text.data(), text.size());
+    }
+
+    std::vector<SavedPosition> ReadPositions() {
+        std::vector<SavedPosition> list;
+        for (const std::string& line : ReadLinesOf(WYLDTUBE_POSITIONS_PATH, 64 * 1024)) {
+            SavedPosition item;
+            char id[16] = "";
+            if (std::sscanf(line.c_str(), "%15s %lld %lld", id, &item.ms, &item.duration) < 2) continue;
+            item.id = id;
+            if (ValidVideoId(item.id)) list.push_back(item);
+        }
+        return list;
+    }
+
+    void RememberPosition(const std::string& id, int64_t ms, int64_t duration) {
+        if (!ValidVideoId(id)) return;
+        std::vector<SavedPosition> list = ReadPositions();
+        bool changed = false;
+        for (std::size_t i = 0; i < list.size(); ++i) {
+            if (list[i].id == id) {
+                list.erase(list.begin() + static_cast<long>(i));
+                changed = true;
+                break;
+            }
+        }
+        if (ms >= kMinResumeMs && (duration <= 0 || ms < duration - kEndMarginMs)) {
+            SavedPosition item;
+            item.id = id;
+            item.ms = ms;
+            item.duration = duration;
+            list.insert(list.begin(), item);
+            if (list.size() > kMaxPositions) list.resize(kMaxPositions);
+            changed = true;
+        }
+        if (!changed) return;
+        std::vector<std::string> lines;
+        char line[64];
+        for (const SavedPosition& item : list) {
+            std::snprintf(line, sizeof(line), "%s\t%lld\t%lld", item.id.c_str(), item.ms, item.duration);
+            lines.push_back(line);
+        }
+        WriteLinesTo(WYLDTUBE_POSITIONS_PATH, lines);
+    }
+
+    // Dónde seguir un vídeo (un par de segundos antes de donde se dejó), o 0.
+    int64_t ResumePositionMs(const std::string& id) {
+        for (const SavedPosition& item : ReadPositions()) {
+            if (item.id == id) return item.ms > 2000 ? item.ms - 2000 : 0;
+        }
+        return 0;
+    }
+
+    // ---- Cola (cola.txt: <id>\t<título>\t<canal>) ----
+    std::string LineId(const std::string& line) {
+        return line.substr(0, line.find('\t'));
+    }
+
+    std::vector<std::string> ReadQueue() {
+        std::vector<std::string> lines;
+        for (const std::string& line : ReadLinesOf(WYLDTUBE_QUEUE_PATH, 32 * 1024)) {
+            if (ValidVideoId(LineId(line))) lines.push_back(line);
+        }
+        return lines;
+    }
+
+    // Quita un vídeo de la cola. Devuelve cuántos quedan.
+    int QueueRemove(const std::string& id) {
+        std::vector<std::string> lines = ReadQueue();
+        for (std::size_t i = 0; i < lines.size(); ++i) {
+            if (LineId(lines[i]) == id) {
+                lines.erase(lines.begin() + static_cast<long>(i));
+                WriteLinesTo(WYLDTUBE_QUEUE_PATH, lines);
+                break;
+            }
+        }
+        return static_cast<int>(lines.size());
+    }
+
+    // El primero de la cola (y lo quita), o "".
+    std::string QueuePop(int& remaining) {
+        std::vector<std::string> lines = ReadQueue();
+        remaining = static_cast<int>(lines.size());
+        if (lines.empty()) return std::string();
+        const std::string id = LineId(lines.front());
+        lines.erase(lines.begin());
+        WriteLinesTo(WYLDTUBE_QUEUE_PATH, lines);
+        remaining = static_cast<int>(lines.size());
+        return id;
+    }
 }
 
 bool Player::Init() {
+    // Cuánta memoria del sistema queda (de ahí sale la del Mini): para saber
+    // si cabría un montón mayor (vídeo de 360p con las listas a la vez).
+    {
+        u64 total = 0, used = 0;
+        if (R_SUCCEEDED(svcGetSystemInfo(&total, SystemInfoType_TotalPhysicalMemorySize, INVALID_HANDLE,
+                                         PhysicalMemorySystemInfo_System)) &&
+            R_SUCCEEDED(svcGetSystemInfo(&used, SystemInfoType_UsedPhysicalMemorySize, INVALID_HANDLE,
+                                         PhysicalMemorySystemInfo_System))) {
+            Log("memoria: el Mini tiene %u KB; al sistema le quedan %u KB de %u KB",
+                static_cast<unsigned>(g_heap_size / 1024),
+                static_cast<unsigned>((total - used) / 1024), static_cast<unsigned>(total / 1024));
+        }
+        Handle limit = INVALID_HANDLE;
+        u64 limit_max = 0, limit_now = 0;
+        if (R_SUCCEEDED(svcGetInfo(reinterpret_cast<u64*>(&limit), InfoType_ResourceLimit, INVALID_HANDLE, 0)) &&
+            limit != INVALID_HANDLE) {
+            svcGetResourceLimitLimitValue(reinterpret_cast<s64*>(&limit_max), limit, LimitableResource_Memory);
+            svcGetResourceLimitCurrentValue(reinterpret_cast<s64*>(&limit_now), limit, LimitableResource_Memory);
+            svcCloseHandle(limit);
+        }
+        Log("memoria al arrancar: %u KB libres; pedidos %u KB; límite %u KB, en uso %u KB",
+            static_cast<unsigned>(g_heap_free_at_start / 1024), static_cast<unsigned>(g_heap_first_try / 1024),
+            static_cast<unsigned>(limit_max / 1024), static_cast<unsigned>(limit_now / 1024));
+    }
+    // La calidad elegida en OverTube (overlay.txt): 360p salvo que se pida
+    // 240p, y solo si el montón da para ello.
+    {
+        std::string config;
+        ReadWholeFile(WYLDTUBE_OVERLAY_CONFIG_PATH, config, 1024);
+        g_hls_allow_360 = FindValue(config, "calidad") != "240" && g_heap_size >= kHeapFor360;
+    }
     m_http.SetReuse(false);  // peticiones sueltas: no guardar conexiones
     if (!m_http.Init()) {
         Log("no se pudo iniciar HTTP");
@@ -119,6 +273,7 @@ bool Player::Init() {
 
     LoadPersistedState();
     m_audio.SetVolume(m_volume);
+    m_queue_count = static_cast<int>(ReadQueue().size());
 
     // Una orden que ya estaba antes de arrancar no se ejecuta.
     std::string text;
@@ -153,6 +308,11 @@ void Player::LoadPersistedState() {
         return;
     }
     m_autoplay = FindValue(text, "autoplay") != "0";
+    const std::string speed = FindValue(text, "speed");
+    if (!speed.empty()) {
+        m_speed = std::atoi(speed.c_str());
+        if (m_speed < 75 || m_speed > 200) m_speed = 100;
+    }
     const std::string volume = FindValue(text, "volume");
     if (!volume.empty()) {
         m_volume = std::atoi(volume.c_str());
@@ -193,11 +353,15 @@ void Player::Run() {
         }
         if (m_state == State::Playing) {
             Feed();
+            if (now >= m_next_position_save_ms) {
+                m_next_position_save_ms = now + kPositionSaveMs;
+                RememberCurrent();
+            }
         }
         if (!m_autoplay_next.empty()) {
             const std::string next = m_autoplay_next;
             m_autoplay_next.clear();
-            Load(next, 0, true);
+            Load(next, ResumePositionMs(next), true);
         }
         if (g_low_memory && !m_low_memory_logged) {
             m_low_memory_logged = true;
@@ -266,7 +430,8 @@ void Player::Execute(const std::string& command, const std::string& arg1,
             Log("id de vídeo no válido: %s", arg1.c_str());
             return;
         }
-        Load(arg1, std::atoll(arg2.c_str()) * 1000, true);
+        // Sin segundo (el overlay): donde se dejó; con él (YouTube), ese.
+        Load(arg1, arg2.empty() ? ResumePositionMs(arg1) : std::atoll(arg2.c_str()) * 1000, true);
     } else if (command == "pause") {
         Pause();
     } else if (command == "resume") {
@@ -350,11 +515,17 @@ void Player::Execute(const std::string& command, const std::string& arg1,
     } else if (command == "next") {
         // El primero de los relacionados del vídeo actual (los que usa la
         // reproducción automática), para el botón "siguiente" de la tarjeta.
+        const std::string queued = QueuePop(m_queue_count);
+        if (!queued.empty()) {
+            Log("siguiente (cola): %s", queued.c_str());
+            Load(queued, ResumePositionMs(queued), true);
+            return;
+        }
         const std::string id = m_video_id.empty() ? m_last_video_id : m_video_id;
         VideoItem next;
         if (!id.empty() && m_browser_ready && m_browser.NextAfter(id, next)) {
             Log("siguiente: %s", next.id.c_str());
-            Load(next.id, 0, true);
+            Load(next.id, ResumePositionMs(next.id), true);
         } else {
             Log("siguiente: aún no hay vídeos relacionados");
         }
@@ -362,11 +533,45 @@ void Player::Execute(const std::string& command, const std::string& arg1,
         // Tamaño de los siguientes vídeos: 240 (por defecto) o 360. Si la
         // memoria ya se agotó una vez, se queda en 240p hasta reiniciar.
         const bool want_360 = std::atoi(arg1.c_str()) >= 360;
-        g_hls_allow_360 = want_360 && !g_low_memory;
+        g_hls_allow_360 = want_360 && !g_low_memory && g_heap_size >= kHeapFor360;
         Log("calidad del vídeo: hasta %dp%s", g_hls_allow_360 ? 360 : 240,
-            want_360 && g_low_memory ? " (la memoria se agotó antes)" : "");
+            want_360 && g_low_memory ? " (la memoria se agotó antes)" :
+            want_360 && !g_hls_allow_360 ? " (el sistema no dejó memoria para 360p)" : "");
     } else if (command == "autoplay") {
         m_autoplay = arg1 != "0";
+    } else if (command == "speed") {
+        int speed = std::atoi(arg1.c_str());
+        speed = speed < 75 ? 75 : speed > 200 ? 200 : speed;
+        m_speed = speed;
+        ApplySpeed();
+        Log("velocidad: %d %%%s", m_speed, m_speed_now != m_speed ? " (en directo, 100 %)" : "");
+    } else if (command == "cola-add" || command == "cola-first") {
+        // El vídeo (id, título y canal) llega en query.txt.
+        std::string line;
+        ReadWholeFile(WYLDTUBE_QUERY_PATH, line, 512);
+        while (!line.empty() && (line.back() == '\n' || line.back() == '\r')) line.pop_back();
+        const std::string id = LineId(line);
+        if (!ValidVideoId(id)) {
+            Log("cola: vídeo no válido");
+            return;
+        }
+        std::vector<std::string> lines = ReadQueue();
+        for (std::size_t i = 0; i < lines.size(); ++i) {
+            if (LineId(lines[i]) == id) {
+                lines.erase(lines.begin() + static_cast<long>(i));
+                break;
+            }
+        }
+        if (command == "cola-first") lines.insert(lines.begin(), line);
+        else lines.push_back(line);
+        if (lines.size() > WYLDTUBE_MAX_QUEUE) lines.resize(WYLDTUBE_MAX_QUEUE);
+        WriteLinesTo(WYLDTUBE_QUEUE_PATH, lines);
+        m_queue_count = static_cast<int>(lines.size());
+    } else if (command == "cola-del") {
+        m_queue_count = QueueRemove(arg1);
+    } else if (command == "cola-clear") {
+        WriteLinesTo(WYLDTUBE_QUEUE_PATH, {});
+        m_queue_count = 0;
     } else if (command == "restart-ovl") {
         // Para las pruebas: si un overlay se cuelga con el foco puesto, cierra
         // nx-ovlloader y lo vuelve a lanzar (sin reiniciar la consola).
@@ -394,7 +599,8 @@ void Player::Execute(const std::string& command, const std::string& arg1,
             m_browser.Request("logout", "", m_list_thumb_width);
         }
     } else if (command == "search" || command == "shorts" || command == "related" ||
-               command == "inicio" || command == "history" || command == "feed") {
+               command == "inicio" || command == "history" || command == "feed" ||
+               command == "cola") {
         if (!m_browser_ready) {
             return;
         }
@@ -406,7 +612,7 @@ void Player::Execute(const std::string& command, const std::string& arg1,
             const int wanted = std::atoi(size.c_str());  // 192: pantalla completa; 256: versiones anteriores
             m_list_thumb_width = wanted == 192 || wanted == 256 ? wanted : WYLDTUBE_LIST_THUMB_WIDTH;
         }
-        std::string arg = command == "history" ? std::string() : arg1;
+        std::string arg = command == "history" || command == "cola" ? std::string() : arg1;
         if (command == "search" || command == "shorts") {
             // La búsqueda puede llevar espacios y acentos: va en su archivo.
             arg.clear();
@@ -426,7 +632,10 @@ void Player::Load(const std::string& video_id, int64_t start_ms, bool play) {
     if (!m_video_id.empty() && m_video_id != video_id) {
         m_last_video_id = m_video_id;
         m_last_position_ms = CurrentMs();
+        RememberCurrent();
     }
+    // Si estaba en la cola, ya no hace falta que vuelva a sonar.
+    if (m_queue_count > 0) m_queue_count = QueueRemove(video_id);
     m_downloader.Close();
     m_video.ClearStream();
     m_audio.Flush(start_ms);
@@ -488,6 +697,8 @@ void Player::Load(const std::string& video_id, int64_t start_ms, bool play) {
             m_stream.video_itag, m_stream.video_width, m_stream.video_height);
     }
 
+    ApplySpeed();  // aún cargando: no salta
+    m_next_position_save_ms = NowMs() + kPositionSaveMs;
     if (!play) {
         m_state = State::Paused;
         return;
@@ -502,6 +713,8 @@ void Player::StartStream(uint64_t offset, bool from_start, int64_t skip_until_ms
     m_input_finished = false;
     ++m_seek_epoch;
     m_audio.Flush(skip_until_ms);
+    m_stretch.Reset();
+    m_stretch_started = false;
     if (m_stream.hls) {
         m_adts.Reset();
         m_aac.Reset();
@@ -595,6 +808,7 @@ void Player::Pause() {
         return;
     }
     m_paused_ms = CurrentMs();
+    RememberCurrent();
     m_downloader.Close();
     m_audio.Flush(m_paused_ms);
     m_retry_at_ms = 0;
@@ -613,6 +827,7 @@ void Player::Stop() {
     if (!m_video_id.empty()) {
         m_last_video_id = m_video_id;
         m_last_position_ms = m_state == State::Ended ? 0 : CurrentMs();
+        RememberCurrent();
     }
     m_downloader.Close();
     m_video.ClearStream();
@@ -731,8 +946,8 @@ void Player::Feed() {
                 first = static_cast<int>(drop);
                 start = m_skip_until_ms;
             }
-            m_audio.Push(m_pcm.data() + first * AudioOut::kChannels,
-                         static_cast<std::size_t>(frames - first), start);
+            PushAudio(m_pcm.data() + first * AudioOut::kChannels,
+                      static_cast<std::size_t>(frames - first), start);
             continue;
         }
         // Faltan datos.
@@ -754,15 +969,28 @@ void Player::Feed() {
     m_audio.Pump();
 
     if (m_input_finished) {
+        if (m_stretch_started) {
+            // Lo que quedaba en el estirador.
+            m_stretched.clear();
+            const std::size_t rest = m_stretch.Flush(m_stretched);
+            if (rest) PushStretched(rest);
+            m_stretch_started = false;
+        }
         m_audio.Drain();
         if (m_audio.QueuedBlocks() == 0 && m_audio.PendingEmpty()) {
             Log("fin del vídeo");
             m_last_video_id = m_video_id;
             m_last_position_ms = 0;
+            RememberPosition(m_video_id, 0, m_stream.duration_ms);  // visto: se borra
             m_downloader.Close();
             m_state = State::Ended;
             VideoItem next;
-            if (m_autoplay && m_browser_ready && m_browser.NextAfter(m_video_id, next)) {
+            // Primero la cola (aunque la reproducción automática esté quitada).
+            const std::string queued = QueuePop(m_queue_count);
+            if (!queued.empty()) {
+                Log("cola: %s", queued.c_str());
+                m_autoplay_next = queued;
+            } else if (m_autoplay && m_browser_ready && m_browser.NextAfter(m_video_id, next)) {
                 Log("reproducción automática: %s", next.id.c_str());
                 m_autoplay_next = next.id;
             }
@@ -845,10 +1073,10 @@ void Player::WriteState(bool force) {
     const int64_t now = NowMs();
     const int64_t position = CurrentMs();
     // Todo menos la posición: si cambia, se escribe ya.
-    char key[96];
-    std::snprintf(key, sizeof(key), "%d|%s|%d|%d|%d|%s|%s", static_cast<int>(m_state),
+    char key[128];
+    std::snprintf(key, sizeof(key), "%d|%s|%d|%d|%d|%s|%d|%d|%s", static_cast<int>(m_state),
                   m_video_id.c_str(), m_volume, game_volume::Get(), system_volume::Percent(),
-                  m_thumb_id.c_str(), m_error.c_str());
+                  m_thumb_id.c_str(), m_speed, m_queue_count, m_error.c_str());
     const bool changed = m_last_state_key != key;
     const bool moving = m_state == State::Playing;
     if (!force && !changed && !(moving && now >= m_next_state_ms)) {
@@ -876,6 +1104,8 @@ void Player::WriteState(bool force) {
     text += m_stream.live && !m_video_id.empty() ? "live=1\n" : "live=0\n";
     text += "gameVolume=" + std::to_string(game_volume::Get()) + "\n";
     text += "systemVolume=" + std::to_string(system_volume::Percent()) + "\n";
+    text += "speed=" + std::to_string(m_speed) + "\n";
+    text += "queue=" + std::to_string(m_queue_count) + "\n";
     text += "error=" + OneLine(m_error) + "\n";
     text += "title=" + OneLine(m_stream.title) + "\n";
     text += "author=" + OneLine(m_stream.author) + "\n";
@@ -885,4 +1115,51 @@ void Player::WriteState(bool force) {
     } else {
         m_last_state_key.clear();
     }
+}
+
+void Player::PushAudio(const int16_t* pcm, std::size_t frames, int64_t start_ms) {
+    if (m_speed_now == 100) {
+        m_audio.Push(pcm, frames, start_ms);
+        return;
+    }
+    if (!m_stretch_started) {
+        m_stretch_started = true;
+        m_stretch_base_ms = start_ms;
+        m_stretch_out_frames = 0;
+    }
+    m_stretch.Push(pcm, frames);
+    m_stretched.clear();
+    const std::size_t out = m_stretch.Pull(m_stretched);
+    if (out) PushStretched(out);
+}
+
+// Lo estirado, con su instante del vídeo: cada fotograma que suena avanza
+// el vídeo según la velocidad.
+void Player::PushStretched(std::size_t frames) {
+    const int64_t start = m_stretch_base_ms +
+        m_stretch_out_frames * 1000 * m_speed_now / (100LL * AudioOut::kSampleRate);
+    m_audio.Push(m_stretched.data(), frames, start);
+    m_stretch_out_frames += static_cast<int64_t>(frames);
+}
+
+void Player::ApplySpeed() {
+    const int want = m_stream.live ? 100 : m_speed;
+    if (want == m_speed_now) {
+        return;
+    }
+    const int64_t position = CurrentMs();  // con la cuenta de antes
+    m_speed_now = want;
+    m_audio.SetSpeed(want);
+    m_stretch.SetSpeed(want);
+    if (m_state == State::Playing) {
+        SeekTo(position);  // vacía lo que ya estaba en cola con la velocidad anterior
+    }
+}
+
+void Player::RememberCurrent() {
+    if (m_video_id.empty() || m_stream.live || m_state == State::Loading ||
+        m_state == State::Error) {
+        return;
+    }
+    RememberPosition(m_video_id, CurrentMs(), m_stream.duration_ms);
 }

@@ -91,7 +91,27 @@ namespace {
             return system_volume < 0 ? own : (own * system_volume + 50) / 100;
         }
         bool live = false;  // directo: sin duración
+        int speed = 100;    // velocidad elegida (por ciento)
+        int queue = 0;      // vídeos en la cola
     };
+
+    // Velocidades que se pueden elegir, en orden (la siguiente al pulsar).
+    constexpr int kSpeeds[] = {100, 125, 150, 175, 200, 75};
+    int NextSpeed(int speed) {
+        const int count = static_cast<int>(sizeof(kSpeeds) / sizeof(kSpeeds[0]));
+        for (int i = 0; i < count; ++i) {
+            if (kSpeeds[i] == speed) return kSpeeds[(i + 1) % count];
+        }
+        return 100;
+    }
+    // "1x", "1,25x", "0,75x"...
+    std::string SpeedName(int speed) {
+        char text[16];
+        if (speed % 100 == 0) std::snprintf(text, sizeof(text), "%dx", speed / 100);
+        else if (speed % 10 == 0) std::snprintf(text, sizeof(text), "%d,%dx", speed / 100, speed / 10 % 10);
+        else std::snprintf(text, sizeof(text), "%d,%02dx", speed / 100, speed % 100);
+        return text;
+    }
 
     std::string FindValue(const std::string& text, const char* key) {
         const std::string prefix = std::string(key) + "=";
@@ -162,6 +182,9 @@ namespace {
         state.position_ms = std::atoll(FindValue(text, "positionMs").c_str());
         state.duration_s = std::atoll(FindValue(text, "duration").c_str());
         state.live = FindValue(text, "live") == "1";
+        const std::string speed = FindValue(text, "speed");
+        state.speed = speed.empty() ? 100 : std::atoi(speed.c_str());
+        state.queue = std::atoi(FindValue(text, "queue").c_str());
         const std::string volume = FindValue(text, "volume");
         state.volume = volume.empty() ? 100 : std::atoi(volume.c_str());
         const std::string game_volume = FindValue(text, "gameVolume");
@@ -276,20 +299,46 @@ namespace {
             return false;
         }
         out.resize(pixels);
+        // Cada píxel es la media de su zona (antes, uno solo: dientes de
+        // sierra) y el paso a 4 bits lleva un tramado 4x4 (sin él, bandas).
+        static constexpr u8 kDither[4][4] = {
+            {0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
         u8 row[WYLDTUBE_THUMB_WIDTH * 4];
-        int loaded_row = -1;
+        static u32 sums[WYLDTUBE_THUMB_WIDTH][3];
+        static u16 counts[WYLDTUBE_THUMB_WIDTH];
+        const int out_w = std::min(width, WYLDTUBE_THUMB_WIDTH);
         bool ok = true;
         for (int y = 0; y < height && ok; ++y) {
-            const int source_y = y * WYLDTUBE_THUMB_HEIGHT / height;
-            if (source_y != loaded_row) {
-                std::fseek(file, static_cast<long>(source_y) * WYLDTUBE_THUMB_WIDTH * 4, SEEK_SET);
+            const int y0 = y * WYLDTUBE_THUMB_HEIGHT / height;
+            const int y1 = std::max(y0 + 1, (y + 1) * WYLDTUBE_THUMB_HEIGHT / height);
+            std::memset(sums, 0, sizeof(sums));
+            std::memset(counts, 0, sizeof(counts));
+            std::fseek(file, static_cast<long>(y0) * WYLDTUBE_THUMB_WIDTH * 4, SEEK_SET);
+            for (int sy = y0; sy < y1 && ok; ++sy) {
                 ok = std::fread(row, 1, sizeof(row), file) == sizeof(row);
-                loaded_row = source_y;
+                for (int x = 0; x < out_w && ok; ++x) {
+                    const int x0 = x * WYLDTUBE_THUMB_WIDTH / width;
+                    const int x1 = std::max(x0 + 1, (x + 1) * WYLDTUBE_THUMB_WIDTH / width);
+                    for (int sx = x0; sx < x1; ++sx) {
+                        const u8* p = &row[sx * 4];
+                        sums[x][0] += p[0];
+                        sums[x][1] += p[1];
+                        sums[x][2] += p[2];
+                        ++counts[x];
+                    }
+                }
             }
             for (int x = 0; x < width && ok; ++x) {
-                const u8* p = &row[(x * WYLDTUBE_THUMB_WIDTH / width) * 4];
+                const int sx = std::min(x, out_w - 1);
+                const u32 count = counts[sx] ? counts[sx] : 1;
+                const u32 threshold = kDither[y & 3][x & 3];
+                u32 channel[3];
+                for (int c = 0; c < 3; ++c) {
+                    const u32 value = (sums[sx][c] / count) * 15 * 16 / 255 + threshold;
+                    channel[c] = std::min<u32>(15, value / 16);
+                }
                 out[static_cast<std::size_t>(y) * width + x] =
-                    static_cast<u16>((p[0] >> 4) | (p[1] >> 4) << 4 | (p[2] >> 4) << 8 | 0xF << 12);
+                    static_cast<u16>(channel[0] | channel[1] << 4 | channel[2] << 8 | 0xF << 12);
             }
         }
         std::fclose(file);
@@ -422,7 +471,7 @@ namespace {
 
     PipSettings g_pip_settings;
     bool g_fullscreen = false;    // lienzo a toda la pantalla (como la app de YouTube) en vez de la franja
-    bool g_quality360 = false;    // vídeo de 360p (experimental: con listas, la memoria del Mini va justa)
+    bool g_quality360 = true;     // vídeo de 360p (el Mini baja solo a 240p si le falta memoria)
     bool g_pip_wanted = false;
     bool g_open_settings = false;  // la rueda de la ventana: abrir los ajustes al salir de ella
     bool g_to_youtube = false;  // el botón de ampliar de la ventana: volver a YouTube
@@ -468,7 +517,7 @@ namespace {
             g_pip_settings.size = value < 0 || value > 2 ? 1 : value;
         }
         g_fullscreen = FindValue(text, "fullscreen") == "1";
-        g_quality360 = FindValue(text, "calidad360") == "1";
+        g_quality360 = FindValue(text, "calidad") != "240";
         const std::string width = FindValue(text, "width");
         g_pip_settings.width = width.empty() ? kPipWidths[g_pip_settings.size] :
             Clamp(std::atoi(width.c_str()), kPipMinWidth, kPipMaxWidth);
@@ -489,10 +538,10 @@ namespace {
     void SavePipSettings() {
         char text[192];
         std::snprintf(text, sizeof(text),
-                      "corner=%d\nsize=%d\nx=%d\ny=%d\nwidth=%d\nstash=%d\nfullscreen=%d\ncalidad360=%d\n",
+                      "corner=%d\nsize=%d\nx=%d\ny=%d\nwidth=%d\nstash=%d\nfullscreen=%d\ncalidad=%d\n",
                       g_pip_settings.corner, g_pip_settings.size, g_pip_settings.x,
                       g_pip_settings.y, g_pip_settings.width, g_pip_settings.stash,
-                      g_fullscreen ? 1 : 0, g_quality360 ? 1 : 0);
+                      g_fullscreen ? 1 : 0, g_quality360 ? 360 : 240);
         WriteFileAtomic(WYLDTUBE_OVERLAY_CONFIG_PATH, text);
     }
 
@@ -539,7 +588,9 @@ namespace {
         ~FrameClient() { Disconnect(); std::free(m_pixels); }
 
         // Pide el fotograma más reciente. false si el Mini no responde.
-        bool Update() {
+        // want_video = false: solo el estado (posición, en pausa...); el Mini
+        // no decodifica vídeo por esta petición (ventana escondida: batería).
+        bool Update(bool want_video = true) {
             if (!m_pixels) {
                 // aligned_alloc pide un tamaño múltiplo de la alineación.
                 constexpr std::size_t kAlloc = (WYLDTUBE_MAX_FRAME_BYTES + 0xFFF) & ~std::size_t(0xFFF);
@@ -569,7 +620,7 @@ namespace {
                 m_connected = true;
             }
             WyldTubeFrameInfo info;
-            const u64 last = m_seq;
+            const u64 last = want_video ? m_seq : (m_seq | WYLDTUBE_FRAME_INFO_ONLY);
             const Result rc = serviceDispatchInOut(&m_service, WYLDTUBE_IPC_GET_FRAME, last, info,
                 .buffer_attrs = {SfBufferAttr_HipcMapAlias | SfBufferAttr_Out},
                 .buffers = {{m_pixels, WYLDTUBE_MAX_FRAME_BYTES}});
@@ -932,7 +983,8 @@ public:
 
     void update() override {
         UpdateCanvas(false);
-        m_frames.Update();
+        // Escondida en un borde no se ve el vídeo: solo el estado (ahorra batería).
+        m_frames.Update(g_pip_settings.stash == 0 || m_dragging);
         const u64 now = NowNs();
         if (now >= m_next_state) {
             m_next_state = now + 1'000'000'000ULL;
@@ -1381,7 +1433,7 @@ void PipGui::Draw(tsl::gfx::Renderer* renderer) {
     if (!active && !loading) {
         // Nada sonando.
         if (!m_thumb.empty()) {
-            BlitScaled(renderer, m_thumb.data(), 160, 90, x, y, w, h);
+            BlitSmooth(renderer, m_thumb.data(), 160, 90, x, y, w, h);
             renderer->drawRect(x, y, w, h, renderer->a(tsl::Color(0, 0, 0, 0x9)));
         }
         std::string label = connected || MiniRunning() ? "Nada sonando" : "WyldTube Mini no responde";
@@ -1401,7 +1453,7 @@ void PipGui::Draw(tsl::gfx::Renderer* renderer) {
                    x + (w - vw) / 2, y + (h - vh) / 2, vw, vh);
     } else {
         if (!m_thumb.empty()) {
-            BlitScaled(renderer, m_thumb.data(), 160, 90, x, y, w, h);
+            BlitSmooth(renderer, m_thumb.data(), 160, 90, x, y, w, h);
         }
         if (loading || (info.flags & WYLDTUBE_FRAME_FLAG_HAS_VIDEO)) {
             FillCircle(renderer, x + w / 2, y + h / 2, h / 6 + 8,
@@ -2043,15 +2095,14 @@ public:
         });
         list->addItem(size);
 
-        // Calidad: 240p es lo seguro. 360p se ve mejor, pero con el vídeo y las
-        // listas a la vez la memoria del Mini va al límite; si se agota, el
-        // Mini vuelve solo a 240p.
-        auto* quality = new tsl::elm::ListItem("Calidad", g_quality360 ? "360p (prueba)" : "240p");
+        // Calidad: 360p por defecto. El Mini reserva más memoria al arrancar y,
+        // si el sistema no se la da o se agota, vuelve solo a 240p.
+        auto* quality = new tsl::elm::ListItem("Calidad", g_quality360 ? "360p" : "240p");
         quality->setClickListener([quality](u64 keys) {
             if (!(keys & HidNpadButton_A)) return false;
             g_quality360 = !g_quality360;
             SendCommand(g_quality360 ? "calidad 360" : "calidad 240");
-            quality->setValue(g_quality360 ? "360p (prueba)" : "240p");
+            quality->setValue(g_quality360 ? "360p" : "240p");
             SavePipSettings();
             return true;
         });
@@ -2105,6 +2156,18 @@ private:
 };
 
 // Ayuda, atajos, créditos y licencias.
+// Versión nueva publicada en GitHub (la mira el Mini una vez al día), o "".
+bool UpdateChecksOn() {
+    std::string unused;
+    return !ReadFile(WYLDTUBE_NO_UPDATE_CHECK_PATH, unused, 64);
+}
+std::string AvailableUpdate() {
+    if (!UpdateChecksOn()) return "";
+    std::string text;
+    if (!ReadFile(WYLDTUBE_UPDATE_PATH, text, 256)) return "";
+    return FindValue(text, "version");
+}
+
 class HelpGui : public tsl::Gui {
 public:
     tsl::elm::Element* createUI() override {
@@ -2118,13 +2181,47 @@ public:
                                      x + 4, y + 20, 14, renderer->a(color));
                 renderer->drawString("y seguirá aquí, también en tus juegos.", false, x + 4,
                                      y + 40, 14, renderer->a(color));
-                renderer->drawString("Al volver a YouTube, sigue donde iba.", false, x + 4,
+                renderer->drawString("Cada vídeo sigue donde lo dejaste.", false, x + 4,
                                      y + 60, 14, renderer->a(color));
+                renderer->drawString("Cola: mantén pulsado un vídeo (o ZR).", false, x + 4,
+                                     y + 80, 14, renderer->a(color));
                 // Los combos de ahora (se cambian en Ultrahand: OverTube, Y).
                 const std::string shortcuts = "Atajos: " + ComboGlyphs(tsl::cfg::directCombo) +
                     " OverTube   " + ComboGlyphs(tsl::cfg::cardCombo) + " tarjeta";
-                renderer->drawString(shortcuts.c_str(), false, x + 4, y + 86, 15, renderer->a(color));
-            }), 102);
+                renderer->drawString(shortcuts.c_str(), false, x + 4, y + 106, 15, renderer->a(color));
+            }), 122);
+
+        // Versiones nuevas: el Mini mira GitHub una vez al día (se puede quitar).
+        list->addItem(new tsl::elm::CategoryHeader("Actualizaciones"));
+        list->addItem(new tsl::elm::CustomDrawer(
+            [](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32, s32) {
+                const std::string update = AvailableUpdate();
+                if (!update.empty()) {
+                    const std::string line = "Hay una versión nueva: v" + update;
+                    renderer->drawString(line.c_str(), false, x + 4, y + 20, 16,
+                                         renderer->a(tsl::style::color::ColorHighlight));
+                    renderer->drawString("Descárgala en github.com/wyldts/overtube", false, x + 4,
+                                         y + 42, 14, renderer->a(tsl::style::color::ColorDescription));
+                } else {
+                    renderer->drawString(UpdateChecksOn() ? "Tienes la última versión." :
+                                         "Sin avisos de versiones nuevas.", false, x + 4, y + 20, 15,
+                                         renderer->a(tsl::style::color::ColorDescription));
+                    renderer->drawString("Se mira en GitHub una vez al día.", false, x + 4, y + 42,
+                                         14, renderer->a(tsl::style::color::ColorDescription));
+                }
+            }), 56);
+        auto* notices = new tsl::elm::ListItem("Avisos de versiones", UpdateChecksOn() ? "Sí" : "No");
+        notices->setClickListener([notices](u64 keys) {
+            if (!(keys & HidNpadButton_A)) return false;
+            if (UpdateChecksOn()) {
+                WriteFileAtomic(WYLDTUBE_NO_UPDATE_CHECK_PATH, "1\n");
+            } else {
+                std::remove(WYLDTUBE_NO_UPDATE_CHECK_PATH);
+            }
+            notices->setValue(UpdateChecksOn() ? "Sí" : "No");
+            return true;
+        });
+        list->addItem(notices);
         list->addItem(new tsl::elm::CategoryHeader("Créditos"));
         list->addItem(new tsl::elm::CustomDrawer(
             [](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32, s32) {
@@ -2201,6 +2298,20 @@ public:
             });
             list->addItem(item);
         };
+        // Velocidad del vídeo (1x, 1,25x... 2x, 0,75x), sin cambiar el tono.
+        m_shown_speed = m_state.speed;
+        m_speed_item = new tsl::elm::ListItem("Velocidad", SpeedName(m_shown_speed));
+        m_speed_item->setClickListener([this](u64 keys) {
+            if (!(keys & HidNpadButton_A)) return false;
+            m_shown_speed = NextSpeed(m_shown_speed);
+            m_speed_changed_at = armTicksToNs(armGetSystemTick());
+            char command[24];
+            std::snprintf(command, sizeof(command), "speed %d", m_shown_speed);
+            SendCommand(command);
+            m_speed_item->setValue(SpeedName(m_shown_speed));
+            return true;
+        });
+        list->addItem(m_speed_item);
         // Como el menú de acceso rápido de la consola, pero sin salir de aquí.
         add_menu("Ajustes rápidos", [] { tsl::changeTo<QuickGui>(); });
         add_menu("Ventana de vídeo", [] { tsl::changeTo<PipSettingsGui>(); });
@@ -2233,7 +2344,10 @@ public:
         });
         list->addItem(m_account_item);
 
-        auto* help = new tsl::elm::ListItem("Ayuda y créditos", "\u203a");
+        // Con una versión nueva en GitHub, se avisa aquí (los detalles, dentro).
+        const std::string update = AvailableUpdate();
+        auto* help = new tsl::elm::ListItem("Ayuda y créditos",
+                                            update.empty() ? "\u203a" : "Nueva v" + update + " \u203a");
         help->setClickListener([](u64 keys) {
             if (!(keys & HidNpadButton_A)) return false;
             tsl::changeTo<HelpGui>();
@@ -2304,6 +2418,11 @@ private:
         if (m_account_item && !m_logout_armed) {
             m_account_item->setValue(SignedIn() ? "Conectada" : "Iniciar sesión");
         }
+        // La velocidad cambiada desde otro sitio (la pantalla de YouTube).
+        if (m_speed_item && m_state.speed != m_shown_speed && now - m_speed_changed_at > 1'500'000'000ULL) {
+            m_shown_speed = m_state.speed;
+            m_speed_item->setValue(SpeedName(m_shown_speed));
+        }
         // Los botones de volumen de la consola (o el Mini) cambiaron algo: las
         // barras lo siguen, salvo justo después de moverlas a mano.
         if (now - m_bar_changed_at > 1'500'000'000ULL) {
@@ -2332,7 +2451,7 @@ private:
         long long position_ms = m_state.position_ms;
         if (playing) {
             const u64 now = armTicksToNs(armGetSystemTick());
-            position_ms += static_cast<long long>((now - m_state_read_at) / 1'000'000ULL);
+            position_ms += static_cast<long long>((now - m_state_read_at) / 1'000'000ULL) * m_state.speed / 100;
         }
         long long position_s = position_ms / 1000;
         if (m_state.duration_s > 0 && position_s > m_state.duration_s) {
@@ -2391,6 +2510,9 @@ private:
     tsl::elm::StepTrackBar* m_game_bar = nullptr;
     u64 m_bar_changed_at = 0;
     bool m_logout_armed = false;
+    tsl::elm::ListItem* m_speed_item = nullptr;
+    int m_shown_speed = 100;
+    u64 m_speed_changed_at = 0;
 };
 
 #include "youtube.hpp"
@@ -2402,13 +2524,18 @@ private:
 // el overlay cargado; con OverTube cargado, los vigila tesla.hpp. Se apuntan
 // una sola vez (combos.txt) y sin quitarle a nadie un combo que ya use: luego
 // cada uno puede cambiarlos en Ultrahand (OverTube, Y).
+// 1.10.0: el de OverTube pasa de R+DDOWN a L+R+DDOWN (R+abajo llegaba también
+// al juego y hacía cosas en él). Se cambia una vez (combos.txt = 2), y solo si
+// seguía el de antes: si alguien lo cambió a mano, se respeta.
 // ---------------------------------------------------------------------------
 namespace combos {
     constexpr const char* kOverlaysIni = "sdmc:/config/ultrahand/overlays.ini";
     constexpr const char* kMarker = WYLDTUBE_DIR "/combos.txt";
     constexpr const char* kSection = "[wyldtube-mini.ovl]";
-    constexpr const char* kOverTube = "R+DDOWN";
-    constexpr const char* kOldOverTube = "ZL+ZR+MINUS";  // el de antes de la 1.8.0
+    constexpr const char* kOverTube = "L+R+DDOWN";
+    // Los de antes: hasta la 1.7 y de la 1.8 a la 1.9.
+    constexpr const char* kOldOverTubes[] = {"ZL+ZR+MINUS", "R+DDOWN"};
+    constexpr const char* kMarkerVersion = "2";
     constexpr const char* kCard = "LS+RS";
 
     std::string Trim(const std::string& text) {
@@ -2475,11 +2602,8 @@ namespace combos {
     }
 
     void Register() {
-        FILE* marker = std::fopen(kMarker, "rb");
-        if (marker) {
-            std::fclose(marker);
-            return;
-        }
+        std::string marker;
+        if (ReadFile(kMarker, marker, 64) && Trim(marker) == kMarkerVersion) return;
         std::string text;
         if (!ReadFile(kOverlaysIni, text, 256 * 1024) || text.empty()) return;  // sin Ultrahand
         std::vector<std::string> lines = Lines(text);
@@ -2525,7 +2649,10 @@ namespace combos {
         }
 
         std::vector<std::string> added;
-        const bool replace_combo = combo_value.empty() || combo_value == kOldOverTube;
+        bool replace_combo = combo_value.empty();
+        for (const char* old : kOldOverTubes) {
+            if (tsl::hlp::comboStringToKeys(combo_value) == tsl::hlp::comboStringToKeys(old)) replace_combo = true;
+        }
         if (replace_combo && free(kOverTube)) {
             const std::string line = std::string("key_combo=") + kOverTube;
             if (combo_line >= 0) lines[combo_line] = line;
@@ -2541,7 +2668,7 @@ namespace combos {
         std::string out;
         for (const std::string& line : lines) out += line + "\n";
         if (WriteFileAtomic(kOverlaysIni, out)) {
-            WriteFileAtomic(kMarker, "1\n");
+            WriteFileAtomic(kMarker, std::string(kMarkerVersion) + "\n");
         }
         tsl::impl::readOverlayCombos();  // ya con lo apuntado
     }

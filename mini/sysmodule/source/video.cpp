@@ -89,8 +89,10 @@ void VideoPipeline::SetLiveClock(const LiveClock& clock) {
 void VideoPipeline::GetFrame(uint64_t last_seq, WyldTubeFrameInfo& info, void* pixels,
                              std::size_t capacity) {
     std::memset(&info, 0, sizeof(info));
+    const bool info_only = (last_seq & WYLDTUBE_FRAME_INFO_ONLY) != 0;
+    last_seq &= ~WYLDTUBE_FRAME_INFO_ONLY;
     mutexLock(&m_mutex);
-    m_last_request_ms = NowMs();
+    if (!info_only) m_last_request_ms = NowMs();  // solo quien mira mantiene el vídeo
     info.position_ms = m_clock_ms;
     info.duration_ms = m_duration_ms;
     if (m_playing) info.flags |= WYLDTUBE_FRAME_FLAG_PLAYING;
@@ -103,7 +105,7 @@ void VideoPipeline::GetFrame(uint64_t last_seq, WyldTubeFrameInfo& info, void* p
     info.seq = m_front_seq;
     info.pts_ms = m_front_pts;
     const std::size_t bytes = static_cast<std::size_t>(m_front_width) * m_front_height * 2;
-    if (m_front_seq != 0 && m_front_seq != last_seq && pixels && bytes <= capacity &&
+    if (!info_only && m_front_seq != 0 && m_front_seq != last_seq && pixels && bytes <= capacity &&
         m_front.size() * 2 >= bytes) {
         std::memcpy(pixels, m_front.data(), bytes);
         info.flags |= WYLDTUBE_FRAME_FLAG_NEW;

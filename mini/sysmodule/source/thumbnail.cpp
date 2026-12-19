@@ -70,15 +70,39 @@ bool DecodeThumbnail4444(const std::string& jpeg, int width, int height,
         }
         return false;
     }
+    // Cada píxel de salida es la media de su zona de la imagen (antes se
+    // tomaba uno solo: dientes de sierra), y al pasar a 4 bits por color se
+    // reparte el error con un tramado 4x4 (sin él salían bandas de color).
+    static constexpr uint8_t kDither[4][4] = {
+        {0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
     out.resize(static_cast<std::size_t>(width) * height);
     for (int y = 0; y < height; ++y) {
-        const int source_y = y * source_height / height;
+        const int y0 = y * source_height / height;
+        int y1 = (y + 1) * source_height / height;
+        if (y1 <= y0) y1 = y0 + 1;
         for (int x = 0; x < width; ++x) {
-            const int source_x = x * source_width / width;
-            const uint8_t* p =
-                pixels + (static_cast<std::size_t>(source_y) * source_width + source_x) * 3;
+            const int x0 = x * source_width / width;
+            int x1 = (x + 1) * source_width / width;
+            if (x1 <= x0) x1 = x0 + 1;
+            unsigned sum[3] = {0, 0, 0};
+            for (int sy = y0; sy < y1; ++sy) {
+                const uint8_t* p = pixels + (static_cast<std::size_t>(sy) * source_width + x0) * 3;
+                for (int sx = x0; sx < x1; ++sx, p += 3) {
+                    sum[0] += p[0];
+                    sum[1] += p[1];
+                    sum[2] += p[2];
+                }
+            }
+            const unsigned count = static_cast<unsigned>((y1 - y0) * (x1 - x0));
+            const unsigned threshold = kDither[y & 3][x & 3];
+            unsigned channel[3];
+            for (int c = 0; c < 3; ++c) {
+                // 0-255 a 0-15 con el umbral del tramado (en dieciseisavos).
+                const unsigned value = (sum[c] / count) * 15 * 16 / 255 + threshold;
+                channel[c] = value / 16 > 15 ? 15 : value / 16;
+            }
             out[static_cast<std::size_t>(y) * width + x] =
-                static_cast<uint16_t>((p[0] >> 4) | (p[1] >> 4) << 4 | (p[2] >> 4) << 8 | 0xF << 12);
+                static_cast<uint16_t>(channel[0] | channel[1] << 4 | channel[2] << 8 | 0xF << 12);
         }
     }
     stbi_image_free(pixels);

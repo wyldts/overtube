@@ -15,7 +15,7 @@
 // videoId, title, author, position, duration, volume, error, thumb,
 // lastVideoId, lastPosition, seq).
 
-#define WYLDTUBE_MINI_VERSION "1.9.1"
+#define WYLDTUBE_MINI_VERSION "1.10.0"
 #define WYLDTUBE_MINI_PROGRAM_ID 0x4200000000005754ULL
 
 #ifndef WYLDTUBE_DIR  // las pruebas en PC usan otra carpeta
@@ -66,6 +66,23 @@
 #define WYLDTUBE_LIST_THUMB_HEIGHT 72
 #define WYLDTUBE_MAX_RESULTS 30
 
+// Desde la 1.10.0:
+// - Cola: cola.txt (líneas <id>\t<título>\t<canal>\t<duración>, la primera suena al
+//   acabar el vídeo, antes que la reproducción automática). Órdenes
+//   «cola-add» y «cola-first» (el vídeo va en query.txt con el mismo
+//   formato; cola-first lo pone el primero), «cola-del <id>» y «cola-clear».
+//   «cola» pide la cola como lista (results.txt, como "history").
+// - Seguir donde lo dejaste: posiciones.txt (<id>\t<ms>\t<duración ms>, lo
+//   más reciente primero). «play <id>» sin segundo empieza donde se dejó.
+// - Velocidad: «speed <75-200>» (por ciento; los directos van a 100).
+// - Versión nueva: actualizacion.txt (version=<x.y.z>) si en GitHub hay una
+//   más nueva; no se mira si existe sin_avisos.txt.
+#define WYLDTUBE_QUEUE_PATH WYLDTUBE_DIR "/cola.txt"
+#define WYLDTUBE_POSITIONS_PATH WYLDTUBE_DIR "/posiciones.txt"
+#define WYLDTUBE_UPDATE_PATH WYLDTUBE_DIR "/actualizacion.txt"
+#define WYLDTUBE_NO_UPDATE_CHECK_PATH WYLDTUBE_DIR "/sin_avisos.txt"
+#define WYLDTUBE_MAX_QUEUE 50
+
 // ---------------------------------------------------------------------------
 // Vídeo para la ventana flotante del overlay (PiP), por IPC.
 //
@@ -79,6 +96,10 @@
 // ---------------------------------------------------------------------------
 #define WYLDTUBE_SERVICE_NAME "wyldtb"
 #define WYLDTUBE_IPC_GET_FRAME 0
+// Desde la 1.10.0: con este bit en la secuencia de GetFrame solo se pide la
+// información (sin píxeles) y la petición no mantiene el vídeo encendido
+// (la ventana escondida en un borde no gasta batería en decodificarlo).
+#define WYLDTUBE_FRAME_INFO_ONLY (1ULL << 63)
 
 // Desde la 1.6.1, hasta 360p: como mucho 640x360 píxeles, en horizontal o en
 // vertical (lado mayor 640). Antes, 448x256 (un 360p se quedaba en 320x180).
