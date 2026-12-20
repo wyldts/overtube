@@ -1,4 +1,4 @@
-# OverTube
+![OverTube: YouTube en tu Nintendo Switch mientras juegas](docs/banner.png)
 
 OverTube lleva YouTube a la Nintendo Switch mientras juegas: el vídeo sigue
 sonando fuera de la app, se ve en una ventana encima del juego y hay un YouTube
