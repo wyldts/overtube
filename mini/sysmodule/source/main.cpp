@@ -83,7 +83,7 @@ namespace {
     [[noreturn]] void FatalReport(const char* what, const char* detail) {
         static char text[2048];
         int n = std::snprintf(text, sizeof(text),
-                              "WyldTube Mini: %s%s%s (se cerró el Mini, no la consola)\n"
+                              "OverTube Mini: %s%s%s (se cerró el Mini, no la consola)\n"
                               "base: __libnx_exception_handler en %016lx\nhilo: %p\n",
                               what, detail ? ": " : "", detail ? detail : "",
                               reinterpret_cast<u64>(&__libnx_exception_handler),
@@ -132,7 +132,7 @@ void __wrap_abort(void) {
 void __libnx_exception_handler(ThreadExceptionDump* ctx) {
     static char text[4096];
     int n = std::snprintf(text, sizeof(text),
-                          "WyldTube Mini: fallo 0x%x (se cerró el Mini, no la consola)\n"
+                          "OverTube Mini: fallo 0x%x (se cerró el Mini, no la consola)\n"
                           "pc=%016lx lr=%016lx sp=%016lx fp=%016lx far=%016lx esr=%08x\n"
                           "base: __libnx_exception_handler en %016lx\n",
                           ctx->error_desc, ctx->pc.x, ctx->lr.x, ctx->sp.x, ctx->fp.x, ctx->far.x,

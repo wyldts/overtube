@@ -1436,7 +1436,7 @@ void PipGui::Draw(tsl::gfx::Renderer* renderer) {
             BlitSmooth(renderer, m_thumb.data(), 160, 90, x, y, w, h);
             renderer->drawRect(x, y, w, h, renderer->a(tsl::Color(0, 0, 0, 0x9)));
         }
-        std::string label = connected || MiniRunning() ? "Nada sonando" : "WyldTube Mini no responde";
+        std::string label = connected || MiniRunning() ? "Nada sonando" : "OverTube Mini no responde";
         if (m_state_name == "error" && !m_error.empty()) {
             label = Shorten(m_error, w / 9);
         }
@@ -1580,7 +1580,7 @@ public:
                     "secundaria: la sesión se guarda sin",
                     "cifrar en la SD.",
                     "",
-                    "WyldTube: AGPL-3.0, basado en NxTube",
+                    "OverTube: AGPL-3.0, basado en NxTube",
                     "y TagNX. Usa libtesla (GPL-2.0+),",
                     "FFmpeg (GPL), FAAD2 (GPL-2.0+), libvpx,",
                     "opus, curl, mbedTLS, cJSON y stb.",
@@ -1638,7 +1638,7 @@ public:
         }
         if (!MiniRunning() && now - m_opened_at > 2'000'000'000ULL) {
             m_login_state = "error";
-            m_error = "WyldTube Mini no está en marcha";
+            m_error = "OverTube Mini no está en marcha";
         }
     }
 
@@ -2535,7 +2535,9 @@ namespace combos {
     constexpr const char* kOverTube = "L+R+DDOWN";
     // Los de antes: hasta la 1.7 y de la 1.8 a la 1.9.
     constexpr const char* kOldOverTubes[] = {"ZL+ZR+MINUS", "R+DDOWN"};
-    constexpr const char* kMarkerVersion = "2";
+    constexpr const char* kMarkerVersion = "3";
+    // El nombre que ponían en Ultrahand las versiones antiguas.
+    constexpr const char* kOldName = "WyldTube";
     constexpr const char* kCard = "LS+RS";
 
     std::string Trim(const std::string& text) {
@@ -2632,6 +2634,7 @@ namespace combos {
         }
         std::size_t last_key = begin;
         long combo_line = -1;
+        long name_line = -1;
         std::string combo_value;
         bool has_modes = false;
         for (std::size_t i = begin + 1; i < end; ++i) {
@@ -2645,6 +2648,8 @@ namespace combos {
                 combo_value = Trim(line.substr(eq + 1));
             } else if (key == "mode_args") {
                 has_modes = true;
+            } else if (key == "custom_name" && Trim(line.substr(eq + 1)) == kOldName) {
+                name_line = static_cast<long>(i);
             }
         }
 
@@ -2658,6 +2663,7 @@ namespace combos {
             if (combo_line >= 0) lines[combo_line] = line;
             else added.push_back(line);
         }
+        if (name_line >= 0) lines[name_line] = "custom_name=OverTube";
         if (!has_modes) {
             added.push_back("mode_args=(--tarjeta)");
             added.push_back("mode_labels=(Tarjeta de reproducción)");

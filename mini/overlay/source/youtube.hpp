@@ -636,7 +636,7 @@ private:
                 Send(list);
             } else {
                 list.status = Status::Error;
-                list.error = m_mini_running ? "YouTube no responde" : "WyldTube Mini no está en marcha";
+                list.error = m_mini_running ? "YouTube no responde" : "OverTube Mini no está en marcha";
             }
         } else if (list.status == Status::Ok && list.thumbs < list.items.size() && !mini_has_it &&
                    !m_results_busy && now > list.timeout && list.attempts < 3) {
@@ -2264,7 +2264,7 @@ void YouTubeGui::Draw(tsl::gfx::Renderer* r) {
         const s32 w = std::min(g.W - 24, 520);
         const s32 x = (g.W - w) / 2;
         FillRoundRect(r, x, g.H - 120, w, 44, 10, r->a(tsl::Color(0x8, 0x1, 0x1, 0xF)));
-        r->drawString("WyldTube Mini está parado: actívalo en ajustes (+).", false, x + 12, g.H - 92, 14,
+        r->drawString("OverTube Mini está parado: actívalo en ajustes (+).", false, x + 12, g.H - 92, 14,
                       r->a(yt::kText));
     }
     DrawToast(r);

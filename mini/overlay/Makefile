@@ -38,8 +38,8 @@ include $(DEVKITPRO)/libnx/switch_rules
 #   NACP building is skipped as well.
 #---------------------------------------------------------------------------------
 APP_TITLE	:=	OverTube
-APP_AUTHOR	:=	WyldTube
-APP_VERSION	:=	1.10.0
+APP_AUTHOR	:=	Wyld
+APP_VERSION	:=	1.10.1
 NO_ICON		:=	1
 
 TARGET		:=	wyldtube-mini

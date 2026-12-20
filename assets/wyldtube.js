@@ -1,12 +1,12 @@
 /*
- * WyldTube 1.8.0 — complemento de NxTube/TizenTube para YouTube en Switch.
+ * OverTube — complemento de NxTube/TizenTube para YouTube en Switch.
  *
  *   - Ventana flotante (el minirreproductor "MP" de TizenTube): se arrastra
  *     con el dedo o se mueve con la cruceta, cambia de tamaño, recuerda su
  *     posición, oculta los subtítulos y al tocarla vuelve a pantalla completa.
- *   - Relevo con WyldTube Mini: al pulsar HOME con un vídeo en marcha (o con
+ *   - Relevo con OverTube Mini: al pulsar HOME con un vídeo en marcha (o con
  *     "Pasar al minirreproductor" en el panel), la parte nativa
- *     (WyldTube.cpp) le pasa el vídeo al sysmodule WyldTube Mini, que sigue
+ *     (WyldTube.cpp) le pasa el vídeo al sysmodule OverTube Mini, que sigue
  *     con el audio y la ventana de vídeo aunque abras un juego. El Mini
  *     cierra YouTube en cuanto empieza a sonar, para poder abrir otro juego.
  *     Al volver a abrir YouTube, el vídeo continúa en el segundo en que iba.
@@ -25,7 +25,7 @@
     }
     window.__wyldtubeLoaded = true;
 
-    var VERSION = "1.10.0";
+    var VERSION = "1.10.1";
     var CONFIG_KEY = "wyldtube.config.v1";
 
     // Ancho de la ventana flotante como fracción del ancho de pantalla (16:9).
@@ -294,7 +294,7 @@
             return "sin módulo nativo";
         }
         return "nativo " + native.version + " · hooks " + native.hooks + "/4 · " +
-            (native.mini ? "WyldTube Mini instalado" : "WyldTube Mini NO instalado") +
+            (native.mini ? "OverTube Mini instalado" : "OverTube Mini NO instalado") +
             (native.sd ? "" : " · sin acceso a la SD");
     }
 
@@ -327,7 +327,7 @@
     }
 
     // ------------------------------------------------------------------
-    // Relevo con WyldTube Mini
+    // Relevo con OverTube Mini
     // ------------------------------------------------------------------
 
     var lastStatusKey = "";
@@ -421,8 +421,8 @@
         if (active && !pipSeenActive && config.pipToMini && miniInstalled()) {
             if (handOffNow("botón minirreproductor")) {
                 showNotice(config.closeOnHandoff ?
-                    "Pasando a WyldTube Mini… YouTube se cerrará solo en cuanto suene." :
-                    "Pasando a WyldTube Mini…");
+                    "Pasando a OverTube Mini… YouTube se cerrará solo en cuanto suene." :
+                    "Pasando a OverTube Mini…");
             }
         }
         pipSeenActive = active;
@@ -482,7 +482,7 @@
             return false;
         }
         if (!miniInstalled()) {
-            logDiagnostic("WyldTube Mini no está instalado");
+            logDiagnostic("OverTube Mini no está instalado");
             return false;
         }
         var seconds = Math.max(0, Math.floor(video.currentTime || 0));
@@ -539,7 +539,7 @@
     }
 
     // ------------------------------------------------------------------
-    // Entrada «WyldTube Mini» en el menú Configuración del vídeo
+    // Entrada «OverTube Mini» en el menú Configuración del vídeo
     // ------------------------------------------------------------------
     //
     // Se hace como TizenTube con su «Mini Player»: al abrir YouTube el menú
@@ -548,7 +548,7 @@
     // funcione con esta versión de YouTube.
 
     var MENU_ACTION = "WYLDTUBE_MINI";
-    var MENU_TITLE = "WyldTube Mini (ventana flotante)";
+    var MENU_TITLE = "OverTube Mini (ventana flotante)";
     var menuPatchLogged = false;
     var popupsLogged = {};
     var popupsLoggedCount = 0;
@@ -636,11 +636,11 @@
         setTimeout(function () {
             if (handOffNow("menú Configuración")) {
                 showNotice(config.closeOnHandoff ?
-                    "Pasando a WyldTube Mini… YouTube se cerrará cuando suene" :
-                    "Pasando a WyldTube Mini…");
+                    "Pasando a OverTube Mini… YouTube se cerrará cuando suene" :
+                    "Pasando a OverTube Mini…");
             } else {
                 showNotice(miniInstalled() ? "No se encuentra el vídeo que suena" :
-                    "WyldTube Mini no está instalado");
+                    "OverTube Mini no está instalado");
             }
         }, 0);
     }
@@ -1236,8 +1236,8 @@
                     closePanel();
                     if (handOffNow("panel")) {
                         showNotice(config.closeOnHandoff ?
-                            "Pasando a WyldTube Mini… YouTube se cerrará solo en cuanto suene." :
-                            "Pasando a WyldTube Mini…");
+                            "Pasando a OverTube Mini… YouTube se cerrará solo en cuanto suene." :
+                            "Pasando a OverTube Mini…");
                     }
                 }
             },
@@ -1257,7 +1257,7 @@
                 }
             },
             {
-                label: "Seguir en WyldTube Mini al pulsar HOME",
+                label: "Seguir en OverTube Mini al pulsar HOME",
                 value: (config.handoffOnHome ? "Sí" : "No") +
                     (miniInstalled() ? "" : " (Mini no instalado)"),
                 action: function () {
@@ -1375,7 +1375,7 @@
             element.removeChild(element.firstChild);
         }
 
-        element.appendChild(textBlock("div", "WyldTube " + VERSION, {
+        element.appendChild(textBlock("div", "OverTube " + VERSION, {
             fontSize: "28px", fontWeight: "bold", marginBottom: "4px"
         }));
         element.appendChild(textBlock("div", nativeStatusText(), {
@@ -1766,7 +1766,7 @@
     sendControl(config.handoffOnHome ? "ho-1" : "ho-0");
     sendControl(config.closeOnHandoff ? "cy-1" : "cy-0");
     sendControl("rs");
-    logDiagnostic("WyldTube " + VERSION + " cargado");
+    logDiagnostic("OverTube " + VERSION + " cargado");
     logNative("js " + VERSION + " tizentube " +
               (typeof window.isPipPlaying === "boolean" ? "si" : "no"));
     patchSettingsMenu();

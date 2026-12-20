@@ -1,4 +1,4 @@
-name: Compilar WyldTube
+name: Compilar OverTube
 
 on:
   push:
@@ -24,14 +24,14 @@ jobs:
       - name: Instalar librerías del Mini
         run: dkp-pacman -S --noconfirm --needed switch-curl switch-mbedtls switch-libopus switch-libvpx switch-ffmpeg switch-zlib
 
-      - name: Pruebas de wyldtube.js
+      - name: Pruebas del script de YouTube
         working-directory: misc/wyldtube
         run: npm install --no-audit --no-fund && npm test
 
       - name: Compilar el módulo de YouTube
         run: make clean all
 
-      - name: Compilar WyldTube Mini (sysmodule)
+      - name: Compilar OverTube Mini (sysmodule)
         run: make -C mini/sysmodule clean all
 
       - name: Compilar el overlay
@@ -49,13 +49,13 @@ jobs:
           cp mini/overlay/wyldtube-mini.ovl sd/switch/.overlays/
           cp mini/config/cacert.pem mini/config/clients.json sd/config/wyldtube/
           mkdir -p sd/config/wyldtube/licencias
-          cp LICENSE sd/config/wyldtube/licencias/LICENSE-WyldTube-AGPL-3.0.txt
+          cp LICENSE sd/config/wyldtube/licencias/LICENSE-OverTube-AGPL-3.0.txt
           cp THIRD_PARTY_NOTICES.md sd/config/wyldtube/licencias/
           cp mini/sysmodule/source/third_party/faad2/COPYING sd/config/wyldtube/licencias/COPYING-FAAD2-GPL-2.0.txt
           cp mini/overlay/lib/libtesla/LICENSE sd/config/wyldtube/licencias/LICENSE-libtesla.txt
 
       - uses: actions/upload-artifact@v7
         with:
-          name: WyldTube-SD
+          name: OverTube-SD
           path: sd/
           include-hidden-files: true

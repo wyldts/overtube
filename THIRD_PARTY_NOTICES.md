@@ -45,9 +45,9 @@ TizenTube is licensed under GPL-3.0-only. Its license is available at
 Embedded bundle SHA-256:
 `0c911a0f2b1539eb3e7997b2f6f4e2ec13264a1a2b65250e624e65280cc657fb`.
 
-## FFmpeg (WyldTube Mini)
+## FFmpeg (OverTube Mini)
 
-Since 1.4.0 the WyldTube Mini sysmodule statically links the H.264 decoder of
+Since 1.4.0 the OverTube Mini sysmodule statically links the H.264 decoder of
 FFmpeg 7.1 (libavcodec 61.19.100 and libavutil) from devkitPro's
 `switch-ffmpeg` 7.1-5 package, whose package metadata lists the GPL license.
 Only `ff_h264_decoder` is used: `mini/sysmodule/source/h264.cpp` replaces the
@@ -55,9 +55,9 @@ codec lookup functions of `allcodecs.c` so the rest of the codec list is not
 linked. FFmpeg's source is available at <https://ffmpeg.org/>; devkitPro's
 build scripts are at <https://github.com/devkitPro/pacman-packages>.
 
-## FAAD2 (WyldTube Mini)
+## FAAD2 (OverTube Mini)
 
-Since 1.8.0 the WyldTube Mini sysmodule decodes the AAC audio of HLS streams
+Since 1.8.0 the OverTube Mini sysmodule decodes the AAC audio of HLS streams
 with FAAD2 2.11.4, vendored in `mini/sysmodule/source/third_party/faad2`
 (upstream <https://github.com/knik0/faad2>, commit
 `a335040022e14ff9b6c54bbd459590d4c7edffe8`). Only `libfaad` is included. The
@@ -72,9 +72,9 @@ FAAD2 is licensed under the GNU General Public License, version 2 or later
 FAAD2 replaced the Helix AAC decoder used from 1.3.0 to 1.7.x, whose RealNetworks
 Public Source License is not compatible with the GPL.
 
-## License of WyldTube
+## License of OverTube
 
-WyldTube, like NxTube and TagNX, is distributed under the GNU Affero General
+OverTube, like NxTube and TagNX, is distributed under the GNU Affero General
 Public License v3.0 (`LICENSE`). The combined sysmodule binary includes GPL
 components (FFmpeg, FAAD2) and is distributed under the AGPL-3.0, which is
 compatible with them under section 13 of the GPL-3.0 and the "or later"

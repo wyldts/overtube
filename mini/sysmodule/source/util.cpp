@@ -29,7 +29,7 @@ void LogInit() {
         std::fclose(file);
         g_log_ready = true;
     }
-    Log("WyldTube Mini %s arrancado", WYLDTUBE_MINI_VERSION);
+    Log("OverTube Mini %s arrancado", WYLDTUBE_MINI_VERSION);
 }
 
 void Log(const char* format, ...) {

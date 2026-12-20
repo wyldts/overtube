@@ -1,15 +1,15 @@
 # OverTube
 
-OverTube es un fork de NxTube (más abajo está su README original) que añade a
-YouTube para Nintendo Switch lo siguiente. Por dentro, sus piezas conservan el
-nombre de WyldTube (el servicio WyldTube Mini, la carpeta `config/wyldtube` y el ZIP).
+OverTube lleva YouTube a la Nintendo Switch mientras juegas: el vídeo sigue
+sonando fuera de la app, se ve en una ventana encima del juego y hay un YouTube
+completo dentro del overlay. Esto es lo que trae:
 
-- **Ventana flotante** dentro de YouTube: el minirreproductor de TizenTube se
+- **Ventana flotante** dentro de YouTube: el minirreproductor se
   arrastra con el dedo o se mueve con la cruceta, cambia de tamaño (5 tamaños),
   se pega a los bordes y recuerda su posición. Los subtítulos se ocultan
   mientras está abierta. Tocarla (o pulsar A en modo mover) vuelve al vídeo a
   pantalla completa.
-- **WyldTube Mini**: al pulsar HOME mientras suena un vídeo (o con "Pasar al
+- **OverTube Mini**: al pulsar HOME mientras suena un vídeo (o con "Pasar al
   minirreproductor" en el panel), el vídeo sigue en un servicio aparte
   (sysmodule), también dentro de los juegos. En cuanto suena, el Mini cierra
   YouTube para que puedas abrir otro juego (se puede desactivar). Al volver a
@@ -73,20 +73,20 @@ nombre de WyldTube (el servicio WyldTube Mini, la carpeta `config/wyldtube` y el
 
 ## Instalación
 
-Descarga `WyldTube-<versión>-SD.zip` de
+Descarga `OverTube-<versión>-SD.zip` de
 [Releases](https://github.com/wyldts/overtube/releases) y copia su contenido en la raíz de la
 tarjeta SD (acepta sobrescribir) y reinicia la consola. Necesitas Atmosphère y,
 para el overlay, Tesla (nx-ovlloader + Tesla Menu) o Ultrahand.
 
-**OverTube no necesita la app de YouTube** ni TizenTube: el servicio WyldTube Mini
+**OverTube no necesita la app de YouTube**: el servicio OverTube Mini
 pide los vídeos a YouTube por su cuenta. La app de YouTube solo hace falta para
 la ventana flotante dentro de ella y para seguir con el vídeo al pulsar HOME; si
 no la tienes, el módulo de YouTube del ZIP no hace nada.
 
 | Ruta en la SD | Qué es |
 | --- | --- |
-| `atmosphere/contents/01003A400C3DA000/exefs/` y `05003A400C3DA000/exefs/` | Módulo de YouTube (NxTube + WyldTube) |
-| `atmosphere/contents/4200000000005754/` | WyldTube Mini (arranca con la consola) |
+| `atmosphere/contents/01003A400C3DA000/exefs/` y `05003A400C3DA000/exefs/` | Módulo de la app de YouTube (ventana flotante y paso al Mini) |
+| `atmosphere/contents/4200000000005754/` | OverTube Mini (arranca con la consola) |
 | `switch/.overlays/wyldtube-mini.ovl` | Overlay OverTube |
 | `config/wyldtube/` | Certificados, clientes de YouTube, estado y registro (`log.txt`); en `licencias/`, los textos de las licencias |
 
@@ -94,13 +94,13 @@ no la tienes, el módulo de YouTube del ZIP no hace nada.
 
 | Acción | Cómo |
 | --- | --- |
-| Abrir el minirreproductor | Opción "MP" de TizenTube en el reproductor |
+| Abrir el minirreproductor | Opción "MP" en el reproductor |
 | Volver al vídeo normal | Toca la ventana flotante, o modo mover + A |
 | Mover la ventana | Arrástrala, o pulsa el botón de atajo y usa la cruceta |
 | Cambiar el tamaño | En modo mover: R / ZR / + agranda, L / ZL / − encoge |
 | Salir del modo mover | B o el botón de atajo (la posición se guarda) |
 | Abrir el panel | Botón de atajo sin minirreproductor, o ↑ ↑ ↓ ↓ ← → ← → |
-| Seguir viendo fuera de YouTube | En el vídeo, Configuración → "WyldTube Mini (ventana flotante)"; o pulsa HOME mientras suena; o en el panel "Pasar al minirreproductor" |
+| Seguir viendo fuera de YouTube | En el vídeo, Configuración → "OverTube Mini (ventana flotante)"; o pulsa HOME mientras suena; o en el panel "Pasar al minirreproductor" |
 | Controlar el audio en un juego | Abre el overlay (Tesla: L + ↓ + R3; Ultrahand: ZL + ZR + ↓) → OverTube → la rueda |
 | Ver el vídeo encima del juego | En los ajustes de OverTube: "Ventana de vídeo" → "Mostrar la ventana" |
 | Volver a YouTube desde la ventana | Toca la ventana y después el icono de ampliar (arriba a la izquierda); la rueda abre los ajustes |
@@ -137,11 +137,11 @@ Modes"). En los ajustes de OverTube se ven los que están puestos.
 
 El botón de atajo por defecto es amarillo (405), L3 o R3; se puede cambiar en
 el panel. El relevo al Mini al pulsar HOME se puede desactivar en el panel
-("Seguir en WyldTube Mini al pulsar HOME"), y el cierre automático de YouTube
+("Seguir en OverTube Mini al pulsar HOME"), y el cierre automático de YouTube
 también ("Cerrar YouTube al pasar al Mini"). Si el relevo falla, mira
 `config/wyldtube/youtube_log.txt` (lado de YouTube) y `config/wyldtube/log.txt`
 (lado del Mini). Las líneas `js: menu ...` dicen qué menús abrió YouTube y si se
-añadió la entrada de WyldTube Mini. Si el Mini se cae, en vez de la pantalla de
+añadió la entrada de OverTube Mini. Si el Mini se cae, en vez de la pantalla de
 error de Atmosphère deja `config/wyldtube/crash_mini.txt` (fallo de memoria,
 `abort()` o excepción sin capturar, con la cadena de llamadas) y se cierra solo:
 la consola sigue funcionando y OverTube lo vuelve a lanzar. El registro de la
@@ -149,7 +149,7 @@ vez anterior queda en `config/wyldtube/log_anterior.txt`.
 
 ## Cómo funciona
 
-1. `assets/wyldtube.js` (se inyecta después de TizenTube) avisa a la parte
+1. `assets/wyldtube.js` (se inyecta en la app de YouTube) avisa a la parte
    nativa cada pocos segundos de qué vídeo suena y en qué segundo, mediante
    peticiones a `*.wyldtube.invalid` que intercepta el hook de CSP (no salen a
    Internet).
@@ -157,7 +157,7 @@ vez anterior queda en `config/wyldtube/log_anterior.txt`.
    foco de `nn::oe`. Al pasar a segundo plano escribe en
    `config/wyldtube/cmd.txt` la orden `play <id> <segundo>`; al volver lee
    `state.txt`, para el Mini y le pasa el segundo a la página.
-3. WyldTube Mini (`mini/sysmodule`) pide a YouTube (InnerTube) la URL del
+3. OverTube Mini (`mini/sysmodule`) pide a YouTube (InnerTube) la URL del
    audio Opus, lo descarga a trozos en otro hilo, lo desmultiplexa (WebM),
    lo decodifica con libopus y lo reproduce con `audout`. Publica su estado en
    `state.txt` y la miniatura en `thumb.rgba`.
@@ -169,7 +169,7 @@ vez anterior queda en `config/wyldtube/log_anterior.txt`.
    RGBA4444 con tramado. El overlay los pide por IPC al servicio `wyldtb`
    (ver `mini/common/wyldtube_mini.hpp`) y los dibuja con su capa visible pero
    sin quedarse los botones (modo "passthrough", añadido a libtesla en
-   `mini/overlay/lib/libtesla/tesla.hpp`, marcado con "WyldTube"). Si nadie
+   `mini/overlay/lib/libtesla/tesla.hpp`, con los cambios comentados). Si nadie
    pide fotogramas durante 2,5 s, el Mini deja de descargar y decodificar
    vídeo.
 6. **Modo HLS** (desde la 1.3.0): YouTube corta pronto a los clientes sin
@@ -355,7 +355,7 @@ Con devkitPro:
 
 ```sh
 make all                      # módulo de YouTube (necesita Node.js y Python 3)
-make -C mini/sysmodule        # WyldTube Mini
+make -C mini/sysmodule        # OverTube Mini
 make -C mini/overlay          # overlay
 ```
 
@@ -371,7 +371,7 @@ cd misc/wyldtube && npm install && npm test
 
 ## Licencias de terceros
 
-WyldTube es software libre bajo la **AGPL-3.0** (`LICENSE`), como NxTube y
+OverTube es software libre bajo la **AGPL-3.0** (`LICENSE`), como NxTube y
 TagNX: quien distribuya binarios tiene que ofrecer también el código fuente.
 
 libtesla (GPL-2.0 o posterior), stb_image y stb_truetype (dominio público), cJSON (MIT),
@@ -386,94 +386,3 @@ certificados raíz de `cacert.pem` son los de Google Trust Services (pki.goog).
 
 Creado, diseñado y probado por **Wyld**. Basado en NxTube (thirdrail), que a su vez
 parte de TagNX, y en el userscript [TizenTube](https://github.com/reisxd/TizenTube) (reisxd).
-
----
-
-# NxTube
-
-[![No Maintenance Intended](http://unmaintained.tech/badge.svg)](http://unmaintained.tech/)
-[![XMR](https://img.shields.io/badge/tip-FF6600?logo=monero&logoColor=white)](https://trocador.app/anonpay/?ticker_to=xmr&network_to=Mainnet&address=8BT5j9adyhLJNBmMoB491HDzZSHG7phJmDSF16vvM8k56rkjzM9cTz1gpt1CoAwRLbNeaKX1czkkfdGFd8urL5cs7fv9naB&donation=True&simple_mode=False&amount=0.0&name=thirdrail&ticker_from=xmr&network_from=Mainnet&bgcolor=00000000&direct=True)
-
-NxTube is a fork of
-[TagNX](https://gbatemp.net/threads/tagnx-a-wip-to-play-some-online-third-party-games-on-banned-switches.665752/)
-that injects the [TizenTube](https://github.com/reisxd/TizenTube) userscript into
-the Nintendo Switch YouTube app.
-
-![TizenTube settings running in YouTube on Nintendo Switch](docs/images/tizentube-settings.jpg)
-
-NxTube supports official YouTube 2.0.0 (`01003A400C3DA000`). Starting with
-NxTube v1.2, it also supports:
-
-- official YouTube 1.0.0 and 1.0.3 (`01003A400C3DA000`)
-- retitled patched YouTube 2.0.0 (`05003A400C3DA000`)
-
-Patched YouTube 1.x builds have not been tested on hardware.
-
-YouTube 2.0.0, preferably the official unpatched release, is strongly
-recommended. YouTube 1.x uses the outdated Cobalt 19 engine, so NxTube needs
-extra compatibility workarounds and cannot use TizenTube OTA updates.
-
-NxTube was tested on emuMMC with `22.1.0|AMS 1.11.1|E` and
-`22.5.0|AMS 1.11.2|E`. It has not been tested on sysMMC, and its safety there is
-unknown.
-
-## Functionality
-
-NxTube keeps TagNX's patches, which let YouTube start without using Nintendo
-account services. NxTube also loads the complete TizenTube userscript, with
-features including:
-
-- ad blocking
-- SponsorBlock segment skipping
-- DeArrow titles and thumbnails
-- picture-in-picture
-
-## Updates
-
-On YouTube 2.0.0, NxTube checks the npm registry for the latest
-`@foxreis/tizentube` release and downloads its versioned `dist/userScript.js`
-from unpkg. After validation, it saves the file in Cobalt `localStorage` and
-uses it on the next YouTube window or launch.
-
-If the download, cache operation, or script evaluation fails, NxTube uses the
-bundle compiled into `subsdk9`. A small banner appears if the update check or
-download fails; successful checks stay quiet.
-
-YouTube 1.x uses Cobalt 19, where OTA updates are disabled. These versions run
-the embedded userscript, which can be updated by installing a newer NxTube
-build.
-
-## Build
-
-Initialize the pinned TizenTube submodule:
-
-```sh
-git submodule update --init --recursive
-```
-
-Build the userscript with Node.js and npm:
-
-```sh
-sh misc/scripts/build-tizentube.sh
-```
-
-Build NxTube with devkitA64 and libnx:
-
-```sh
-make clean all
-```
-
-## Install
-
-Close YouTube before replacing the files. Copy the release's `atmosphere`
-directory to the root of the SD card and merge it with the existing
-`atmosphere` directory.
-
-Launch YouTube, open Settings, and look for the TizenTube section.
-
-See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for source revisions,
-adaptation notes, and license information.
-
-## AI disclosure
-
-Codex (GPT-5.6 Sol) assisted with development and release preparation.

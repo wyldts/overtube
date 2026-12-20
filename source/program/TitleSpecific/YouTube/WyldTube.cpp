@@ -135,7 +135,7 @@ namespace TitleSpecific::YouTube::WyldTube {
             }
             g_sd_mount_tried = true;
             if (R_FAILED(nn::fs::MountSdCardForDebug(kMount))) {
-                Logging.Log(EXL_LOG_PREFIX "WyldTube: no se pudo montar la SD\n");
+                Logging.Log(EXL_LOG_PREFIX "OverTube: no se pudo montar la SD\n");
                 return false;
             }
             nn::fs::CreateDirectory(kConfigDir);
@@ -350,7 +350,7 @@ namespace TitleSpecific::YouTube::WyldTube {
             }
             g_handed_off = true;
             AppendLog("relevo (%s): %s", origin, command);
-            Logging.Log(EXL_LOG_PREFIX "WyldTube: relevo al Mini (%s)\n", command);
+            Logging.Log(EXL_LOG_PREFIX "OverTube: relevo al Mini (%s)\n", command);
             return true;
         }
 
@@ -720,7 +720,7 @@ namespace TitleSpecific::YouTube::WyldTube {
                 kOePopNotificationMessageSymbol)) {
             ++g_hooks_installed;
         }
-        Logging.Log(EXL_LOG_PREFIX "WyldTube hooks: %d/4\n", g_hooks_installed);
+        Logging.Log(EXL_LOG_PREFIX "OverTube hooks: %d/4\n", g_hooks_installed);
     }
 
     void OnWindowCreated(void* global_environment) {
@@ -749,7 +749,7 @@ namespace TitleSpecific::YouTube::WyldTube {
                        static_cast<unsigned long>(length),
                        "wyldtube_native_status.js");
         }
-        AppendLog("WyldTube %s: hooks %d/4, Mini %s", kVersion, g_hooks_installed,
+        AppendLog("OverTube %s: hooks %d/4, Mini %s", kVersion, g_hooks_installed,
                   mini ? "instalado" : "no instalado");
         g_evaluate(global_environment, wyldtube_js, wyldtube_js_size,
                    "wyldtube.js");

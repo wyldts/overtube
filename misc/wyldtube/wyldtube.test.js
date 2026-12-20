@@ -170,7 +170,7 @@ test("sin minirreproductor, el atajo abre el panel; B lo cierra", () => {
     key(w, 405);
     const panel = w.document.getElementById("wyldtube-panel");
     assert.strictEqual(panel.style.display, "block");
-    assert.ok(panel.textContent.indexOf("Seguir en WyldTube Mini") >= 0);
+    assert.ok(panel.textContent.indexOf("Seguir en OverTube Mini") >= 0);
     key(w, 27);
     assert.strictEqual(panel.style.display, "none");
 });
@@ -433,7 +433,7 @@ test("panel: Pasar al minirreproductor envía mp y avisa en pantalla", () => {
     key(w, 13);
     const hex = Buffer.from("dQw4w9WgXcQ").toString("hex");
     assert.strictEqual(w.__xhr[w.__xhr.length - 1], "https://mp-" + hex + "-12-k.wyldtube.invalid/");
-    assert.ok(/Pasando a WyldTube Mini/.test(w.document.body.textContent));
+    assert.ok(/Pasando a OverTube Mini/.test(w.document.body.textContent));
 });
 
 test("panel: sin Mini instalado, Pasar al minirreproductor no hace nada", () => {
@@ -549,7 +549,7 @@ test("si suena algo sin id, queda apuntado una vez en el registro", () => {
     assert.ok(w.__lg[0].indexOf("tizentube si") > 0, w.__lg.join(" | "));
 });
 
-test("el menú Configuración del vídeo recibe la entrada WyldTube Mini y la pasa al Mini", () => {
+test("el menú Configuración del vídeo recibe la entrada OverTube Mini y la pasa al Mini", () => {
     const w = boot();
     w.__wyldtubeNative = { version: "1.2.2", hooks: 4, mini: true, sd: true };
     const { calls, video } = withVideo(w, "dQw4w9WgXcQ", 41, true);
@@ -559,7 +559,7 @@ test("el menú Configuración del vídeo recibe la entrada WyldTube Mini y la pa
     resolve(popup.command);
     assert.strictEqual(popup.items.length, 5);
     const entry = popup.items[2].compactLinkRenderer;
-    assert.strictEqual(entry.title.simpleText, "WyldTube Mini (ventana flotante)");
+    assert.strictEqual(entry.title.simpleText, "OverTube Mini (ventana flotante)");
     assert.strictEqual(calls[calls.length - 1], popup.command, "el menú debe seguir abriéndose");
     // Abrirlo otra vez no duplica la entrada.
     resolve(popup.command);
@@ -585,7 +585,7 @@ test("la entrada también aparece si el menú cambia de nombre pero tiene Veloci
     tick(w);
     const popup = settingsPopup("otro-nombre");
     w._yttv.b.instance.resolveCommand(popup.command);
-    assert.strictEqual(popup.items[2].compactLinkRenderer.title.simpleText, "WyldTube Mini (ventana flotante)");
+    assert.strictEqual(popup.items[2].compactLinkRenderer.title.simpleText, "OverTube Mini (ventana flotante)");
 });
 
 test("sin el Mini instalado el menú no cambia, y otros menús nunca", () => {
