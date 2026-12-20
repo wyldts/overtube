@@ -75,12 +75,17 @@ completo dentro del overlay. Esto es lo que trae:
 
 ### Qué necesitas
 
-| Dependencia | ¿Obligatoria? | Para qué |
+| Dependencia | Para qué | Dónde se descarga |
 | --- | --- | --- |
-| **Atmosphère** (firmware personalizado) | Sí | Arranca OverTube Mini con la consola y carga el módulo de la app de YouTube. Probado con Atmosphère 1.12.3 y firmware 23.6.0. |
-| **Ultrahand** o **Tesla** (nx-ovlloader + Tesla Menu) | Sí, para el overlay | Abre el overlay OverTube encima de los juegos. Sin él, OverTube solo se maneja desde la app de YouTube. |
-| **Conexión a Internet** (Wi-Fi) | Sí | Los vídeos llegan directamente de YouTube. |
-| **App de YouTube** de la eShop | No | Solo para la ventana flotante dentro de la propia app y para seguir con el vídeo al pulsar HOME. |
+| **Atmosphère** | El firmware personalizado: arranca OverTube Mini con la consola y carga el módulo de la app de YouTube. Si tu Switch ya ejecuta homebrew, lo tienes. Probado con Atmosphère 1.12.3 y firmware 23.6.0. | [github.com/Atmosphere-NX/Atmosphere](https://github.com/Atmosphere-NX/Atmosphere) |
+| **Ultrahand** | El menú de overlays: abre OverTube encima de los juegos. Es lo único que hay que instalar aparte. Su `sdout.zip` ya trae nx-ovlloader, así que no hace falta nada más. | [github.com/ppkantorski/Ultrahand-Overlay](https://github.com/ppkantorski/Ultrahand-Overlay) |
+
+En lugar de Ultrahand también vale Tesla:
+[nx-ovlloader](https://github.com/ppkantorski/nx-ovlloader) +
+[Tesla Menu](https://github.com/WerWolv/Tesla-Menu).
+
+Además hace falta conexión a Internet (Wi-Fi), porque los vídeos llegan
+directamente de YouTube.
 
 Todo lo demás (decodificador de audio y de vídeo, certificados, librerías) va
 dentro del ZIP: no hay que instalar nada aparte.
