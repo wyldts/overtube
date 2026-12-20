@@ -73,27 +73,60 @@ completo dentro del overlay. Esto es lo que trae:
 
 ## Instalación
 
-Descarga `OverTube-<versión>-SD.zip` de
-[Releases](https://github.com/wyldts/overtube/releases) y copia su contenido en la raíz de la
-tarjeta SD (acepta sobrescribir) y reinicia la consola. Necesitas Atmosphère y,
-para el overlay, Tesla (nx-ovlloader + Tesla Menu) o Ultrahand.
+### Qué necesitas
 
-**OverTube no necesita la app de YouTube**: el servicio OverTube Mini
-pide los vídeos a YouTube por su cuenta. La app de YouTube solo hace falta para
-la ventana flotante dentro de ella y para seguir con el vídeo al pulsar HOME; si
-no la tienes, el módulo de YouTube del ZIP no hace nada.
+| Dependencia | ¿Obligatoria? | Para qué |
+| --- | --- | --- |
+| **Atmosphère** (firmware personalizado) | Sí | Arranca OverTube Mini con la consola y carga el módulo de la app de YouTube. Probado con Atmosphère 1.12.3 y firmware 23.6.0. |
+| **Ultrahand** o **Tesla** (nx-ovlloader + Tesla Menu) | Sí, para el overlay | Abre el overlay OverTube encima de los juegos. Sin él, OverTube solo se maneja desde la app de YouTube. |
+| **Conexión a Internet** (Wi-Fi) | Sí | Los vídeos llegan directamente de YouTube. |
+| **App de YouTube** de la eShop | No | Solo para la ventana flotante dentro de la propia app y para seguir con el vídeo al pulsar HOME. |
 
-| Ruta en la SD | Qué es |
-| --- | --- |
-| `atmosphere/contents/01003A400C3DA000/exefs/` y `05003A400C3DA000/exefs/` | Módulo de la app de YouTube (ventana flotante y paso al Mini) |
-| `atmosphere/contents/4200000000005754/` | OverTube Mini (arranca con la consola) |
-| `switch/.overlays/overtube.ovl` | Overlay OverTube |
-| `config/overtube/` | Certificados, clientes de YouTube, estado y registro (`log.txt`); en `licencias/`, los textos de las licencias |
+Todo lo demás (decodificador de audio y de vídeo, certificados, librerías) va
+dentro del ZIP: no hay que instalar nada aparte.
 
-Si vienes de una versión anterior a la 1.10.1, copia el ZIP encima y reinicia:
-al arrancar, OverTube pasa solo tus ajustes, tu cuenta y tu cola de
-`config/wyldtube/` a `config/overtube/`, borra el `wyldtube-mini.ovl` antiguo y
-conserva el combo y el nombre que tenías en Ultrahand.
+**OverTube no necesita la app de YouTube**: el servicio OverTube Mini pide los
+vídeos a YouTube por su cuenta y el overlay trae su propio YouTube (búsqueda,
+inicio, Shorts, historial, cola y cuenta opcional). Si no tienes la app, las
+carpetas de su módulo se quedan en la SD sin hacer nada.
+
+OverTube Mini usa entre 16 y 22 MB de la memoria del sistema. Si hay muchos
+otros módulos del sistema instalados y no queda bastante, el vídeo baja solo a
+240p.
+
+### Pasos
+
+1. Descarga `OverTube-<versión>-SD.zip` de
+   [Releases](https://github.com/wyldts/overtube/releases).
+2. Descomprímelo en la raíz de la tarjeta SD y acepta sobrescribir.
+3. Reinicia la consola.
+
+### Qué archivos lleva el ZIP
+
+| Ruta en la SD | Qué es | ¿Puede reemplazar algo? |
+| --- | --- | --- |
+| `atmosphere/contents/01003A400C3DA000/exefs/` (`main.npdm` y `subsdk9`) | Módulo de la app de YouTube: ventana flotante y paso al Mini al pulsar HOME | **Sí**, si ya tenías otro mod para la app de YouTube |
+| `atmosphere/contents/05003A400C3DA000/exefs/` (`main.npdm` y `subsdk9`) | El mismo módulo, en la segunda carpeta de la app de YouTube | **Sí**, igual que el anterior |
+| `atmosphere/contents/4200000000005754/` (`exefs.nsp`, `toolbox.json` y `flags/boot2.flag`) | OverTube Mini, el servicio que suena y arranca con la consola | No, ese número es solo de OverTube |
+| `switch/.overlays/overtube.ovl` | El overlay OverTube | No |
+| `config/overtube/` (`cacert.pem`, `clients.json` y `licencias/`) | Certificados, clientes de YouTube y textos de las licencias. Aquí se guardan también tus ajustes, la cola, el historial y el registro (`log.txt`) | No |
+
+- **Otros mods de la app de YouTube:** solo las dos carpetas del módulo de
+  YouTube pueden pisar algo. Si tenías NxTube, que usa las mismas carpetas,
+  OverTube lo sustituye; no pierdes nada, porque OverTube está basado en NxTube
+  y lo incluye. Cualquier otro mod de la app de YouTube también quedaría
+  sustituido.
+- **Ultrahand:** no se reemplaza ningún archivo suyo. La primera vez que abres
+  OverTube se añade su sección en `config/ultrahand/overlays.ini` (atajo y modo
+  tarjeta), sin quitarle a otro overlay un atajo que ya use.
+- **Si vienes de una versión anterior a la 1.10.1:** copia el ZIP encima y
+  reinicia. Al arrancar, OverTube pasa solo tus ajustes, tu cuenta y tu cola de
+  `config/wyldtube/` a `config/overtube/`, borra el `wyldtube-mini.ovl` antiguo
+  y conserva el atajo y el nombre que tenías en Ultrahand.
+
+### Desinstalar
+
+Borra las cinco rutas de la tabla y reinicia la consola.
 
 ## Uso
 
