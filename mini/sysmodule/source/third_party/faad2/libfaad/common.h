@@ -35,7 +35,7 @@
 extern "C" {
 #endif
 
-/* WyldTube: configuración fija (sin CMake). */
+/* OverTube: configuración fija (sin CMake). */
 #include "../faad_config.h"
 
 #include "neaacdec.h"

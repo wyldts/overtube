@@ -1,4 +1,4 @@
-/* Configuración de FAAD2 para WyldTube Mini (en lugar de la que genera CMake). */
+/* Configuración de FAAD2 para OverTube Mini (en lugar de la que genera CMake). */
 #ifndef FAAD_CONFIG_H
 #define FAAD_CONFIG_H
 #define HAVE_INTTYPES_H 1

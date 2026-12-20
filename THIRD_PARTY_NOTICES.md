@@ -62,7 +62,7 @@ with FAAD2 2.11.4, vendored in `mini/sysmodule/source/third_party/faad2`
 (upstream <https://github.com/knik0/faad2>, commit
 `a335040022e14ff9b6c54bbd459590d4c7edffe8`). Only `libfaad` is included. The
 single local change is in `libfaad/common.h`, which includes
-`../faad_config.h` (marked "WyldTube") instead of the autotools `config.h`.
+`../faad_config.h` (marked "OverTube") instead of the autotools `config.h`.
 
 FAAD2 is licensed under the GNU General Public License, version 2 or later
 (`third_party/faad2/COPYING`). As its license requires:
