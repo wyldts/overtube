@@ -314,6 +314,9 @@ namespace yt {
         std::string duration;
         std::string info;
         std::vector<u16> thumb;  // G.thumb_w x G.thumb_h, vacío si aún no está
+        // El Mini ya terminó y su casilla de results.rgba sigue a ceros (no la
+        // pudo bajar): no se vuelve a leer.
+        bool thumb_missing = false;
         // Texto ya repartido para la fila (se calcula al dibujarla).
         std::vector<std::string> lines;
         std::string channel_line;
@@ -328,13 +331,22 @@ namespace yt {
         Status status = Status::None;
         std::string error;
         std::vector<ListVideo> items;
-        std::size_t thumbs = 0;   // miniaturas ya cargadas (las primeras)
+        // Miniaturas que el Mini ya bajó a results.rgba (en cualquier orden).
+        // En memoria solo están las de alrededor de lo que se ve.
+        std::size_t thumbs = 0;
         u64 sent_at = 0;          // cuándo se pidió (o se espera que el Mini lo haga solo)
         u64 timeout = 0;          // a partir de cuándo volver a pedirla
         int attempts = 0;
         int sent_w = -1;          // ancho de miniatura con que se pidió (-1: no se pidió)
         int scroll = 0;
         int focus = 0;
+        // Cargar más al llegar al final.
+        std::string more;          // lo que dice el Mini: "1" hay más, "0" no, "loading", "error"
+        bool more_wanted = false;  // se pidieron más y aún no llegaron
+        u64 more_sent_at = 0;
+        u64 more_retry_at = 0;     // tras un fallo, no volver a pedir antes de esto
+        std::string applied;       // cabecera de results.txt ya aplicada (para no releerlo entero)
+        u64 ignore_until = 0;      // recargando: lo de antes del Mini no vale hasta entonces
 
         bool Is(const std::string& k, const std::string& a) const {
             return status != Status::None && kind == k && arg == a;
@@ -352,8 +364,17 @@ namespace yt {
             attempts = 0;
             scroll = 0;
             focus = 0;
+            more.clear();
+            more_wanted = false;
+            more_sent_at = 0;
+            more_retry_at = 0;
+            applied.clear();
+            ignore_until = 0;
         }
     };
+
+    // Como en el Mini (browse.cpp): una lista no pasa de tantos vídeos.
+    constexpr std::size_t kMaxListItems = 200;
 
     // Órdenes al Mini, espaciadas: cmd.txt solo guarda la última, así que dos
     // seguidas muy juntas podrían pisarse.
@@ -539,9 +560,9 @@ private:
     // Devuelve de verdad la memoria de las miniaturas (clear() no la suelta):
     // la capa grande necesita un bloque de casi 4 MB.
     void FreeImages(bool release_frames = false) {
+        // (Las de la lista que se ve se vuelven a leer solas de results.rgba.)
         for (VideoList* list : {&m_home, &m_search, &m_related}) {
             for (ListVideo& item : list->items) std::vector<u16>().swap(item.thumb);
-            list->thumbs = 0;
         }
         std::vector<u16>().swap(m_watch.thumb);
         std::vector<u16>().swap(m_bar_thumb);
@@ -567,8 +588,8 @@ private:
             for (ListVideo& item : list->items) {
                 item.lines.clear();
                 item.layout_w = 0;
+                item.thumb_missing = false;  // con el otro tamaño se vuelven a pedir
             }
-            list->thumbs = 0;
             list->attempts = 0;
             list->timeout = 0;
             list->scroll = 0;
@@ -593,7 +614,12 @@ private:
         list.Reset(kind, arg);
         const u64 now = NowNs();
         list.sent_at = now;
-        if (MiniHas(list)) {
+        if (m_force_fresh) {
+            // Recargar: pedirla otra vez a YouTube aunque el Mini ya la tenga;
+            // lo de antes en results.txt no vale hasta que el Mini empiece.
+            Send(list);
+            list.ignore_until = now + 1200 * yt::kMs;
+        } else if (MiniHas(list)) {
             list.timeout = now + 1500 * yt::kMs;  // el Mini ya la tiene: se aplica sola
         } else if (wait_ns > 0) {
             list.timeout = now + wait_ns;  // la pide el Mini solo (al cargar un vídeo)
@@ -601,13 +627,16 @@ private:
             Send(list);
         }
     }
-    void Send(VideoList& list) {
+    // keep: la misma lista de antes (el Mini la guarda; si no, la pide otra
+    // vez), con las miniaturas a partir de lo que se ve.
+    void Send(VideoList& list, bool keep = false) {
         const u64 now = NowNs();
         list.sent_at = now;
-        list.timeout = now + (list.kind == "history" || list.kind == "cola" ? 4000 : 9000) * yt::kMs;
+        list.timeout = now + (keep ? 6000 : list.kind == "history" || list.kind == "cola" ? 4000 : 9000) * yt::kMs;
         ++list.attempts;
         list.sent_w = yt::G.thumb_w;
-        const std::string size = yt::G.full ? " " + std::to_string(yt::G.thumb_w) : "";
+        std::string size = yt::G.full || keep ? " " + std::to_string(yt::G.thumb_w) : "";
+        if (keep) size += " k" + std::to_string(FirstVisible(list));
         if (list.kind == "search" || list.kind == "shorts") {
             yt::QueueCommand(list.kind + size, list.arg);
         } else if (list.kind == "related" || list.kind == "inicio") {
@@ -622,11 +651,11 @@ private:
     }
     void Ensure(VideoList& list, u64 now) {
         const bool mini_has_it = MiniHas(list);
+        if (mini_has_it && list.status == Status::Ok) list.attempts = 0;
         // Se pidió con otro tamaño de miniatura (p. ej. al volver de la ventana
         // flotante, que abre la franja y luego amplía): pedirla ya con el bueno.
         if (!mini_has_it && list.sent_w >= 0 && list.sent_w != yt::G.thumb_w && !m_results_busy &&
-            (list.status == Status::Loading ||
-             (list.status == Status::Ok && list.thumbs < list.items.size()))) {
+            list.status == Status::Loading) {
             list.attempts = 0;
             Send(list);
             return;
@@ -638,11 +667,100 @@ private:
                 list.status = Status::Error;
                 list.error = m_mini_running ? "YouTube no responde" : "OverTube Mini no está en marcha";
             }
-        } else if (list.status == Status::Ok && list.thumbs < list.items.size() && !mini_has_it &&
-                   !m_results_busy && now > list.timeout && list.attempts < 3) {
-            Send(list);  // otra lista cortó sus miniaturas: terminarlas
+        } else if (list.status == Status::Ok && !mini_has_it && list.attempts < 3 &&
+                   (now > list.timeout || list.sent_w != yt::G.thumb_w) && WindowNeedsThumbs(list)) {
+            // results.rgba es ya de otra lista (o de otro tamaño) y faltan
+            // miniaturas de lo que se ve: la misma lista otra vez, sin
+            // pedirla de nuevo a YouTube.
+            Send(list, true);
         }
     }
+
+    // --- Miniaturas de lo que se ve ------------------------------------------
+    // Vídeos entre dos alturas de la lista (en píxeles del contenido).
+    void RangeOf(const VideoList& list, int from_y, int to_y, int& first, int& last) const {
+        first = static_cast<int>(list.items.size());
+        last = -1;
+        for (int i = 0; i < static_cast<int>(list.items.size()); ++i) {
+            const Rect rect = ItemRect(i);
+            if (rect.y + rect.h < from_y) continue;
+            if (rect.y > to_y) break;
+            first = std::min(first, i);
+            last = i;
+        }
+    }
+    int ListScroll(const VideoList& list) const {
+        return Current() == Screen::Watch && &list == &m_related ? m_watch_scroll : list.scroll;
+    }
+    // Lo que se ve, con un poco de margen arriba y abajo: lo que se carga.
+    void LoadRange(const VideoList& list, int& first, int& last) const {
+        const int view = ListBottom() - ListTop();
+        const int top = ListScroll(list) - ListBase();
+        RangeOf(list, top - view / 4, top + view + view / 2, first, last);
+    }
+    int FirstVisible(const VideoList& list) const {
+        const int top = ListScroll(list) - ListBase();
+        int first = 0, last = -1;
+        RangeOf(list, top, top + 1, first, last);
+        return last < 0 ? 0 : first;
+    }
+    bool WindowNeedsThumbs(const VideoList& list) {
+        if (&list != ActiveList()) return false;
+        int first = 0, last = -1;
+        LoadRange(list, first, last);
+        for (int i = first; i <= last; ++i) {
+            const ListVideo& item = list.items[i];
+            if (item.thumb.empty() && !item.thumb_missing) return true;
+        }
+        return false;
+    }
+    void LoadWindowThumbs(VideoList& list);
+
+    // --- Cargar más al llegar al final ---------------------------------------
+    bool NearEnd(VideoList& list) {
+        const int count = static_cast<int>(list.items.size());
+        const int cols = ListStyle() == Style::Grid ? yt::G.cols : 1;
+        if (m_zone == Zone::List && list.focus >= count - cols * 3) return true;
+        const int view = ListBottom() - ListTop();
+        return ListScroll(list) >= MaxScroll() - view / 2;
+    }
+    bool MoreLoading(const VideoList& list) const {
+        return list.status == Status::Ok && (list.more_wanted || list.more == "loading");
+    }
+    void MaybeLoadMore(VideoList& list, u64 now) {
+        if (list.more_wanted && now - list.more_sent_at > 20000 * yt::kMs) {
+            list.more_wanted = false;  // no llegó: otra vez dentro de un rato
+            list.more_retry_at = now + 3000 * yt::kMs;
+        }
+        if (list.status != Status::Ok || list.items.empty() || list.more_wanted ||
+            (list.more != "1" && list.more != "error") || now < list.more_retry_at ||
+            list.items.size() >= yt::kMaxListItems || !NearEnd(list)) {
+            return;
+        }
+        if (!MiniHas(list)) {
+            // El Mini está con otra lista: primero que vuelva a esta.
+            if (now > list.timeout && list.attempts < 3) Send(list, true);
+            return;
+        }
+        list.more_wanted = true;
+        list.more_sent_at = now;
+        yt::QueueCommand("mas " + std::to_string(list.items.size()) + " " + std::to_string(yt::G.thumb_w));
+    }
+
+    // --- Deslizar hacia abajo arriba del todo: recargar ------------------------
+    static constexpr int kPullToRefresh = 80;  // píxeles que hay que tirar
+    int m_pull = 0;             // cuánto se ha tirado (píxeles)
+    bool m_pull_armed = false;  // el arrastre empezó arriba del todo
+    void Refresh() {
+        m_force_fresh = true;
+        switch (Current()) {
+        case Screen::Home: SelectChip(m_chip); break;
+        case Screen::Results: Request(m_search, m_search.kind, m_search.arg); break;
+        default: break;
+        }
+        m_force_fresh = false;
+    }
+    bool m_force_fresh = false;
 
     // ¿Cabe un bloque de este tamaño dejando margen para lo demás?
     static bool HasRoomFor(std::size_t bytes) {
@@ -651,8 +769,9 @@ private:
     }
 
     void PollResults();
-    void Apply(VideoList& list, const std::string& status, const std::string& error,
-               const std::string& body, std::size_t count, std::size_t thumbs);
+    // Falso si results.txt estaba a medias (se vuelve a mirar en la siguiente vuelta).
+    bool Apply(VideoList& list, const std::string& status, const std::string& error,
+               const std::string& body, std::size_t count, const std::string& more);
 
     VideoList* ActiveList() {
         switch (Current()) {
@@ -976,10 +1095,16 @@ private:
         static int none = 0;
         return list ? list->scroll : none;
     }
+    // Debajo del último vídeo, sitio para el circulito de "cargando más".
+    int FooterHeight(const VideoList& list) const {
+        return list.status == Status::Ok && !list.items.empty() &&
+               (list.more == "1" || list.more == "error" || MoreLoading(list)) ? 64 : 0;
+    }
     int MaxScroll() {
         VideoList* list = ActiveList();
         const int count = list ? static_cast<int>(list->items.size()) : 0;
-        return std::max(0, ListBase() + ContentHeight(count) - (ListBottom() - ListTop()));
+        const int footer = list ? FooterHeight(*list) : 0;
+        return std::max(0, ListBase() + ContentHeight(count) + footer - (ListBottom() - ListTop()));
     }
     void KeepFocusVisible();
     // Vídeo de la lista bajo un punto de la pantalla (-1 = ninguno).
@@ -1069,6 +1194,7 @@ private:
     std::vector<u16> m_bar_thumb;
     VideoList* m_last_active = nullptr;
     u64 m_next_replenish = 0;
+    u64 m_next_window = 0;
 
     // Táctil y cruceta.
     u64 m_last_update = 0;
@@ -1160,6 +1286,13 @@ void YouTubeGui::update() {
     if (now >= m_next_watched) {
         m_next_watched = now + 3000 * yt::kMs;
         LoadWatched();
+        // Se inició (o cerró) sesión mientras tanto: "Todo" pasa a ser
+        // "Para ti" con las recomendaciones de la cuenta, y al revés.
+        const bool signed_in = SignedIn();
+        if (signed_in != m_signed_in) {
+            m_signed_in = signed_in;
+            if (Current() == Screen::Home && m_chip == 0) SelectChip(0);
+        }
     }
     if (VideoActive() || Current() == Screen::Watch) {
         m_frames.Update();
@@ -1172,7 +1305,6 @@ void YouTubeGui::update() {
                 for (VideoList* other : {&m_home, &m_search, &m_related}) {
                     if (other == list) continue;
                     for (ListVideo& item : other->items) std::vector<u16>().swap(item.thumb);
-                    other->thumbs = 0;
                     other->attempts = 0;
                     other->timeout = 0;
                 }
@@ -1180,6 +1312,11 @@ void YouTubeGui::update() {
             m_last_active = list;
         }
         Ensure(*list, now);
+        if (now >= m_next_window) {
+            m_next_window = now + 150 * yt::kMs;
+            LoadWindowThumbs(*list);
+        }
+        MaybeLoadMore(*list, now);
     }
     if (now >= m_next_replenish) {
         m_next_replenish = now + 2000 * yt::kMs;
@@ -1213,44 +1350,69 @@ void YouTubeGui::FollowAutoplay() {
 }
 
 void YouTubeGui::PollResults() {
+    // Primero solo la cabecera: con listas largas, results.txt pasa de 30 KB
+    // y no hace falta releerlo entero si solo cambiaron las miniaturas.
     std::string text;
-    if (!ReadFile(WYLDTUBE_RESULTS_PATH, text, 96 * 1024)) return;
-    const std::size_t separator = text.find("---\n");
+    if (!ReadFile(WYLDTUBE_RESULTS_PATH, text, 1024)) return;
+    std::size_t separator = text.find("---\n");
     if (separator == std::string::npos) return;
-    const std::string header = text.substr(0, separator);
+    std::string header = text.substr(0, separator);
     const std::string kind = FindValue(header, "kind");
     const std::string arg = FindValue(header, "arg");
     const std::string status = FindValue(header, "status");
     const std::size_t count = std::strtoul(FindValue(header, "count").c_str(), nullptr, 10);
     const std::size_t thumbs = std::strtoul(FindValue(header, "thumbs").c_str(), nullptr, 10);
     const std::string thumb_w = FindValue(header, "thumbw");
+    const std::string more = FindValue(header, "more");
     m_results_kind = kind;
     m_results_arg = arg;
     m_results_thumb_w = thumb_w.empty() ? WYLDTUBE_LIST_THUMB_WIDTH : std::atoi(thumb_w.c_str());
     m_results_busy = status == "loading" || (status == "ok" && thumbs < count);
     if (m_results_thumb_w != yt::G.thumb_w) return;  // otro tamaño: es de antes del cambio
-    const std::string body = text.substr(separator + 4);
+    // Lo que cuenta para la lista (las miniaturas bajadas no: se miran aparte).
+    const std::string signature = kind + "\n" + arg + "\n" + status + "\n" + std::to_string(count) +
+                                  "\n" + more + "\n" + FindValue(header, "error");
     for (VideoList* list : {&m_home, &m_search, &m_related}) {
-        if (list->Is(kind, arg)) {
-            Apply(*list, status, FindValue(header, "error"), body, count, thumbs);
+        if (!list->Is(kind, arg)) continue;
+        if (list->ignore_until != 0) {
+            if (status != "loading" && NowNs() < list->ignore_until) continue;  // aún es la de antes
+            list->ignore_until = 0;
+        }
+        list->thumbs = thumbs;
+        if (list->applied == signature && list->items.size() == count) continue;
+        if (text.size() >= 1024 || separator + 4 > text.size()) {
+            // Entero (una vez para todas las listas que coincidan).
+            if (!ReadFile(WYLDTUBE_RESULTS_PATH, text, 160 * 1024)) return;
+            separator = text.find("---\n");
+            if (separator == std::string::npos) return;
+            header = text.substr(0, separator);
+            // Cambió entre las dos lecturas: en la siguiente vuelta.
+            if (FindValue(header, "count") != std::to_string(count) || FindValue(header, "kind") != kind ||
+                FindValue(header, "arg") != arg) {
+                return;
+            }
+        }
+        if (Apply(*list, status, FindValue(header, "error"), text.substr(separator + 4), count, more)) {
+            list->applied = signature;
         }
     }
 }
 
-void YouTubeGui::Apply(VideoList& list, const std::string& status, const std::string& error,
-                       const std::string& body, std::size_t count, std::size_t thumbs) {
+bool YouTubeGui::Apply(VideoList& list, const std::string& status, const std::string& error,
+                       const std::string& body, std::size_t count, const std::string& more) {
     if (status == "loading") {
         if (list.status != Status::Ok) list.status = Status::Loading;
-        return;
+        return true;
     }
     if (status == "error") {
         list.status = Status::Error;
         list.error = error.empty() ? "No se pudo cargar" : error;
-        return;
+        return true;
     }
-    if (status != "ok") return;
+    if (status != "ok") return true;
 
     std::vector<ListVideo> parsed;
+    parsed.reserve(count);
     std::size_t pos = 0;
     while (pos < body.size()) {
         std::size_t end = body.find('\n', pos);
@@ -1266,65 +1428,97 @@ void YouTubeGui::Apply(VideoList& list, const std::string& status, const std::st
         item.info = yt::FontSafe(parts[4]);
         parsed.push_back(std::move(item));
     }
-    if (parsed.size() != count) return;  // el archivo se estaba escribiendo
-    bool same = list.items.size() == parsed.size();
-    for (std::size_t i = 0; same && i < parsed.size(); ++i) {
-        same = list.items[i].id == parsed[i].id;
+    if (parsed.size() != count) return false;  // el archivo se estaba escribiendo
+    // Lo que ya había se queda (con sus miniaturas y su texto repartido): lo
+    // normal es que la lista solo crezca por el final.
+    const std::size_t before = list.items.size();
+    std::size_t common = 0;
+    while (common < before && common < parsed.size() && list.items[common].id == parsed[common].id) {
+        ++common;
     }
-    if (!same) {
+    if (common == before) {
+        for (std::size_t i = before; i < parsed.size(); ++i) list.items.push_back(std::move(parsed[i]));
+    } else if (common == parsed.size()) {
+        list.items.resize(common);  // el Mini tiene menos (se reinició): se queda en lo suyo
+    } else {
         list.items = std::move(parsed);
-        list.thumbs = 0;
-        if (list.focus >= static_cast<int>(list.items.size())) list.focus = 0;
+        list.scroll = 0;
+    }
+    if (list.focus >= static_cast<int>(list.items.size())) {
+        list.focus = std::max(0, static_cast<int>(list.items.size()) - 1);
     }
     list.status = Status::Ok;
+    const bool grew = list.items.size() > before;
+    if (list.more_wanted && (grew || more == "0" || more == "error")) {
+        list.more_wanted = false;
+        if (!grew && more == "error") {
+            ShowToast("No se pudieron cargar más vídeos");
+            list.more_retry_at = NowNs() + 5000 * yt::kMs;
+        }
+    }
+    list.more = more;
+    return true;
+}
 
-    const std::size_t want = std::min(thumbs, list.items.size());
-    if (want <= list.thumbs) return;
-    FILE* file = std::fopen(WYLDTUBE_RESULTS_THUMBS_PATH, "rb");
-    if (!file) return;
+// Las miniaturas de lo que se ve (y un poco más) se leen de results.rgba; las
+// de lejos se sueltan. Así una lista de 200 vídeos ocupa lo mismo que una de 30.
+void YouTubeGui::LoadWindowThumbs(VideoList& list) {
+    if (list.items.empty()) return;
+    int first = 0, last = -1;
+    LoadRange(list, first, last);
+    // Se guardan las de una pantalla más arriba y abajo.
+    const int view = ListBottom() - ListTop();
+    const int top = ListScroll(list) - ListBase();
+    int keep_first = 0, keep_last = -1;
+    RangeOf(list, top - view, top + 2 * view, keep_first, keep_last);
+    for (int i = 0; i < static_cast<int>(list.items.size()); ++i) {
+        if ((i < keep_first || i > keep_last) && !list.items[i].thumb.empty()) {
+            std::vector<u16>().swap(list.items[i].thumb);
+        }
+    }
+    if (!MiniHas(list) || list.status != Status::Ok || last < first) return;
     const std::size_t pixels = yt::G.ThumbPixels();
-    const std::size_t from = list.thumbs;
-    std::size_t loaded = want;
-    for (std::size_t i = from; i < want; ++i) {
-        std::vector<u16>& thumb = list.items[i].thumb;
+    FILE* file = nullptr;
+    int loaded = 0;
+    // Primero las de arriba de lo que se ve.
+    for (int i = first; i <= last && loaded < 8; ++i) {
+        ListVideo& item = list.items[i];
+        if (!item.thumb.empty() || item.thumb_missing) continue;
         // El overlay tiene solo ~6 MB de heap y sin excepciones: quedarse sin
         // memoria lo cerraría (y tumbaría el cargador). Si queda poca, se sueltan
         // las miniaturas de las otras listas y, si aún no basta, se dejan sin cargar.
         if (!HasRoomFor(pixels * 2)) {
-            if (&list == ActiveList()) {
-                for (VideoList* other : {&m_home, &m_search, &m_related}) {
-                    if (other == &list) continue;
-                    for (ListVideo& item : other->items) std::vector<u16>().swap(item.thumb);
-                    other->thumbs = 0;
-                }
+            for (VideoList* other : {&m_home, &m_search, &m_related}) {
+                if (other == &list) continue;
+                for (ListVideo& video : other->items) std::vector<u16>().swap(video.thumb);
             }
-            if (!HasRoomFor(pixels * 2)) {
-                loaded = i;
-                break;
-            }
+            if (!HasRoomFor(pixels * 2)) break;
         }
-        thumb.resize(pixels);
-        std::fseek(file, static_cast<long>(i * pixels * 2), SEEK_SET);
-        if (std::fread(thumb.data(), 2, pixels, file) != pixels) {
-            thumb.clear();
-        } else {
-            // Opaca siempre: un hueco por bajar (ceros) dejaría ver lo de detrás.
-            for (u16& px : thumb) px |= 0xF000;
+        if (!file) {
+            file = std::fopen(WYLDTUBE_RESULTS_THUMBS_PATH, "rb");
+            if (!file) return;
         }
+        item.thumb.resize(pixels);
+        std::fseek(file, static_cast<long>(static_cast<std::size_t>(i) * pixels * 2), SEEK_SET);
+        // Por bajar, la casilla está a ceros (las bajadas llevan alfa).
+        if (std::fread(item.thumb.data(), 2, pixels, file) != pixels || item.thumb[0] == 0 ||
+            item.thumb[pixels - 1] == 0) {
+            std::vector<u16>().swap(item.thumb);
+            // El Mini ya bajó todas y esta sigue vacía: no la pudo bajar.
+            if (list.thumbs >= list.items.size() && !m_results_busy) item.thumb_missing = true;
+            continue;
+        }
+        for (u16& px : item.thumb) px |= 0xF000;  // opaca siempre
+        ++loaded;
     }
-    std::fclose(file);
+    if (file) std::fclose(file);
+    if (loaded == 0) return;
     // Si mientras tanto el Mini empezó otra lista, esas miniaturas no valen.
     std::string again;
-    if (ReadFile(WYLDTUBE_RESULTS_PATH, again, 4096) &&
+    if (ReadFile(WYLDTUBE_RESULTS_PATH, again, 1024) &&
         (FindValue(again, "kind") != list.kind || FindValue(again, "arg") != list.arg)) {
-        for (std::size_t i = from; i < loaded; ++i) list.items[i].thumb.clear();
-        return;
+        for (int i = first; i <= last; ++i) std::vector<u16>().swap(list.items[i].thumb);
     }
-    // Solo cuentan las primeras que siguen cargadas (el plan B de memoria
-    // puede haber soltado alguna mientras tanto).
-    std::size_t ready = 0;
-    while (ready < loaded && list.items[ready].thumb.size() == pixels) ++ready;
-    list.thumbs = ready;
 }
 
 // -------------------------------------------------------------------------
@@ -1503,7 +1697,7 @@ void YouTubeGui::Activate() {
         if (m_zone == Zone::Header) {
             HeaderAction(m_header_item);
         } else if (m_zone == Zone::Chips) {
-            SelectChip(m_chip);  // otra vez: recargar
+            Refresh();  // otra vez: recargar
         } else if (m_zone == Zone::List && list) {
             if (list->status == Status::Error) {
                 list->Reset(list->kind, list->arg);
@@ -1551,6 +1745,8 @@ void YouTubeGui::HandleTouch(u64 now) {
     if (now - m_last_update > 250 * yt::kMs) {
         tsl::cfg::TouchEdgeCount = 0;  // toques de cuando no se veía esta pantalla
         m_touch_down = false;
+        m_pull = 0;
+        m_pull_armed = false;
     }
     for (std::size_t i = 0; i < tsl::cfg::TouchEdgeCount; ++i) {
         const tsl::cfg::TouchEdge& edge = tsl::cfg::TouchEdges[i];
@@ -1568,6 +1764,11 @@ void YouTubeGui::HandleTouch(u64 now) {
                     (!yt::G.full || edge.x < yt::G.side_x)) m_touch_row = 2;
             }
             m_touch_scroll = m_touch_row == 1 ? m_chip_scroll : m_touch_row == 2 ? m_action_scroll : Scroll();
+            // Arriba del todo de una lista: deslizar hacia abajo la recarga.
+            m_pull = 0;
+            m_pull_armed = m_touch_row == 0 && m_touch_scroll == 0 && edge.y >= ListTop() &&
+                           (Current() == Screen::Home || Current() == Screen::Results) &&
+                           !(MiniBarVisible() && edge.y >= yt::G.H - yt::G.bar_h);
             m_touch_down_at = now;
             m_long_fired = false;
             m_erase_next = now + 450 * yt::kMs;
@@ -1575,6 +1776,13 @@ void YouTubeGui::HandleTouch(u64 now) {
             m_keys_by_touch = true;
         } else if (m_touch_down) {
             m_touch_down = false;
+            const bool refresh = m_pull_armed && m_pull >= kPullToRefresh;
+            m_pull = 0;
+            m_pull_armed = false;
+            if (refresh) {
+                Refresh();
+                continue;
+            }
             if (Current() == Screen::Search && m_touch_y >= yt::G.key_y0) {
                 // Teclado: cuenta la tecla donde se levanta el dedo, aunque se
                 // haya movido (antes, al pasar de 12 píxeles se perdía la letra).
@@ -1628,6 +1836,7 @@ void YouTubeGui::HandleTouch(u64 now) {
     } else if (Current() != Screen::Search && m_touch_y >= ListTop() &&
                (Current() != Screen::Watch || !yt::G.full || m_touch_x >= yt::G.side_x)) {
         Scroll() = Clamp(m_touch_scroll - dy, 0, MaxScroll());
+        m_pull = m_pull_armed && dy > 0 ? dy : 0;
     }
 }
 
@@ -1920,6 +2129,31 @@ void YouTubeGui::DrawList(tsl::gfx::Renderer* r, VideoList& list) {
     }
     const int status_x = ListStyle() == Style::Side ? yt::G.side_x : (yt::G.full ? yt::G.W / 2 - 180 : 0);
     DrawListStatus(r, list, status_x, origin);
+    const int center_x = ListStyle() == Style::Side ? yt::G.side_x + yt::G.side_w / 2 : yt::G.W / 2;
+    // Al final: el circulito mientras llegan más vídeos.
+    if (FooterHeight(list) > 0 && (MoreLoading(list) || list.more == "1")) {
+        const int y = origin + ContentHeight(static_cast<int>(list.items.size())) + 26;
+        if (y > top + 16 && y < bottom - 16) DrawSpinner(r, center_x, y, 14);
+    }
+    // Deslizando hacia abajo arriba del todo: el circulito baja con el dedo y,
+    // pasado el punto, al soltar se recarga la lista.
+    if (m_pull > 0 && &list == ActiveList()) {
+        const int pull = std::min(m_pull, 110);
+        const int y = top + 8 + pull / 2;
+        const bool ready = m_pull >= kPullToRefresh;
+        FillCircle(r, center_x, y, 22, r->a(ready ? tsl::Color(0x5, 0x5, 0x5, 0xF) : yt::kFocus));
+        if (ready) {
+            DrawSpinner(r, center_x, y, 12);
+        } else {
+            // Aún no: un arco de puntos que se va completando.
+            const int dots = std::max(1, std::min(8, m_pull * 8 / kPullToRefresh));
+            for (int i = 0; i < dots; ++i) {
+                const float angle = -1.5708f + i * 0.785398f;
+                FillCircle(r, center_x + static_cast<s32>(std::cos(angle) * 12),
+                           y + static_cast<s32>(std::sin(angle) * 12), 3, r->a(yt::kText));
+            }
+        }
+    }
 }
 
 void YouTubeGui::DrawHeader(tsl::gfx::Renderer* r, bool results) {

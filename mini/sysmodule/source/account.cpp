@@ -44,6 +44,11 @@ namespace {
     Thread g_login_thread;
     bool g_login_started = false;
     volatile bool g_login_cancel = false;
+    volatile bool g_login_running = false;  // el hilo aún espera el código
+    // El código que se está esperando (para volver a enseñarlo sin pedir otro).
+    std::string g_shown_code;
+    std::string g_shown_url;
+    volatile int64_t g_code_deadline_ms = 0;
 
     std::string UrlEncode(const std::string& text) {
         static const char kHex[] = "0123456789ABCDEF";
@@ -125,6 +130,8 @@ namespace {
             WriteLogin("error", "", "", 0, "No se pudo abrir la conexión");
         }
         http.Exit();
+        g_code_deadline_ms = 0;
+        g_login_running = false;
     }
 
     void JoinLogin() {
@@ -172,6 +179,11 @@ void Login(Http& http, const std::function<bool()>& cancelled) {
     const std::string url = "youtube.com/activate";
     Log("cuenta: código pedido; esperando a que se escriba en %s", url.c_str());
     const int64_t deadline = NowMs() + static_cast<int64_t>(expires_s) * 1000;
+    // Se sigue esperando aunque se salga de la pantalla del código: si se
+    // escribe más tarde, la sesión se guarda igual.
+    g_shown_code = user_code;
+    g_shown_url = url;
+    g_code_deadline_ms = deadline;
     WriteLogin("code", user_code, url, expires_s, "");
 
     const std::string poll = std::string("client_id=") + UrlEncode(kClientId) +
@@ -230,11 +242,21 @@ void Login(Http& http, const std::function<bool()>& cancelled) {
 }  // namespace
 
 void StartLogin() {
+    // Ya se está esperando un código con tiempo de sobra: el mismo (si se
+    // pidiera otro, el que la persona ya escribió dejaría de valer).
+    const int64_t left_ms = g_code_deadline_ms - NowMs();
+    if (g_login_started && g_login_running && g_code_deadline_ms != 0 && left_ms > 120 * 1000) {
+        Log("cuenta: se vuelve a enseñar el código que se espera");
+        WriteLogin("code", g_shown_code, g_shown_url, static_cast<int>(left_ms / 1000), "");
+        return;
+    }
     JoinLogin();  // otro inicio en marcha: se cancela y se empieza de nuevo
+    g_login_running = true;
     Result rc = threadCreate(&g_login_thread, &LoginEntry, nullptr, nullptr, kLoginStack,
                              kLoginPriority, -2);
     if (R_FAILED(rc) || R_FAILED(threadStart(&g_login_thread))) {
         if (R_SUCCEEDED(rc)) threadClose(&g_login_thread);
+        g_login_running = false;
         Log("cuenta: no se pudo crear el hilo: 0x%x", rc);
         WriteLogin("error", "", "", 0, "No se pudo empezar el inicio de sesión");
         return;

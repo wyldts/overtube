@@ -15,7 +15,7 @@
 // videoId, title, author, position, duration, volume, error, thumb,
 // lastVideoId, lastPosition, seq).
 
-#define WYLDTUBE_MINI_VERSION "1.10.1"
+#define WYLDTUBE_MINI_VERSION "1.11.0"
 #define WYLDTUBE_MINI_PROGRAM_ID 0x4200000000005754ULL
 
 #ifndef WYLDTUBE_DIR  // las pruebas en PC usan otra carpeta

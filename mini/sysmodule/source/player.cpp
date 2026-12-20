@@ -419,12 +419,12 @@ void Player::PollCommand() {
     // un cierre pendiente.
     m_close_app_pending = std::strcmp(command, "play") == 0 && std::strcmp(arg3, "cerrar") == 0;
     m_close_app_deadline_ms = NowMs() + kCloseAppTimeoutMs;
-    Execute(command, arg1, arg2);
+    Execute(command, arg1, arg2, arg3);
     WriteState(true);
 }
 
 void Player::Execute(const std::string& command, const std::string& arg1,
-                     const std::string& arg2) {
+                     const std::string& arg2, const std::string& arg3) {
     if (command == "play") {
         if (!ValidVideoId(arg1)) {
             Log("id de vídeo no válido: %s", arg1.c_str());
@@ -598,6 +598,14 @@ void Player::Execute(const std::string& command, const std::string& arg1,
         if (m_browser_ready) {
             m_browser.Request("logout", "", m_list_thumb_width);
         }
+    } else if (command == "mas") {
+        // Más vídeos de la lista que se ve ("mas <los que tiene> [tamaño]").
+        if (!m_browser_ready) {
+            return;
+        }
+        const int wanted = std::atoi(arg2.c_str());
+        m_list_thumb_width = wanted == 192 || wanted == 256 ? wanted : WYLDTUBE_LIST_THUMB_WIDTH;
+        m_browser.Request("", "", m_list_thumb_width, Browser::Mode::More, std::atoi(arg1.c_str()));
     } else if (command == "search" || command == "shorts" || command == "related" ||
                command == "inicio" || command == "history" || command == "feed" ||
                command == "cola") {
@@ -605,13 +613,19 @@ void Player::Execute(const std::string& command, const std::string& arg1,
             return;
         }
         // Tamaño de las miniaturas: último argumento ("search 192",
-        // "related <id> 192", "history 192", "feed subs 192").
-        const std::string& size =
-            command == "related" || command == "inicio" || command == "feed" ? arg2 : arg1;
+        // "related <id> 192", "history 192", "feed subs 192"). Detrás puede
+        // ir "k<n>": volver a la lista de antes si el Mini la guarda, con las
+        // miniaturas desde el vídeo n.
+        const bool two_args = command == "related" || command == "inicio" || command == "feed";
+        const std::string& size = two_args ? arg2 : arg1;
+        const std::string& keep = two_args ? arg3 : arg2;
         {
             const int wanted = std::atoi(size.c_str());  // 192: pantalla completa; 256: versiones anteriores
             m_list_thumb_width = wanted == 192 || wanted == 256 ? wanted : WYLDTUBE_LIST_THUMB_WIDTH;
         }
+        const bool kept = keep.size() > 1 && keep[0] == 'k';
+        const Browser::Mode mode = kept ? Browser::Mode::Keep : Browser::Mode::Fresh;
+        const int focus = kept ? std::atoi(keep.c_str() + 1) : 0;
         std::string arg = command == "history" || command == "cola" ? std::string() : arg1;
         if (command == "search" || command == "shorts") {
             // La búsqueda puede llevar espacios y acentos: va en su archivo.
@@ -622,7 +636,7 @@ void Player::Execute(const std::string& command, const std::string& arg1,
                 return;
             }
         }
-        m_browser.Request(command, arg, m_list_thumb_width);
+        m_browser.Request(command, arg, m_list_thumb_width, mode, focus);
     } else {
         Log("orden desconocida: %s", command.c_str());
     }

@@ -1646,7 +1646,8 @@ public:
     bool handleInput(u64 keysDown, u64, const HidTouchState&, HidAnalogStickState,
                      HidAnalogStickState) override {
         if (keysDown & HidNpadButton_B) {
-            if (m_login_state != "ok") SendCommand("login-cancel");
+            // Sin cancelar: el Mini sigue esperando el código hasta que
+            // caduque, así que vale escribirlo después de salir de aquí.
             tsl::goBack();
             return true;
         }
@@ -1694,7 +1695,7 @@ private:
         r->drawString("Esta pantalla avanza sola al aceptar.", false, x + 4, line + 204, 15, r->a(faint));
         r->drawString("La sesión solo se usa para tus listas;", false, x + 4, line + 236, 14, r->a(faint));
         r->drawString("se guarda en la SD (config/overtube).", false, x + 4, line + 256, 14, r->a(faint));
-        r->drawString("B: cancelar", false, x + 4, line + 292, 15, r->a(faint));
+        r->drawString("B: volver (el código sigue valiendo)", false, x + 4, line + 292, 15, r->a(faint));
         (void)w;
     }
 
@@ -2417,7 +2418,12 @@ private:
             m_service_item->setValue(m_running ? "En marcha" : "Parado (pulsa A)", !m_running);
         }
         if (m_account_item && !m_logout_armed) {
-            m_account_item->setValue(SignedIn() ? "Conectada" : "Iniciar sesión");
+            // Saliendo de la pantalla del código, el Mini sigue esperando a
+            // que se escriba: aquí se ve (y A vuelve a enseñar el mismo código).
+            std::string login;
+            const bool waiting = !SignedIn() && ReadFile(WYLDTUBE_LOGIN_PATH, login, 1024) &&
+                                 FindValue(login, "state") == "code";
+            m_account_item->setValue(SignedIn() ? "Conectada" : waiting ? "Esperando el código" : "Iniciar sesión");
         }
         // La velocidad cambiada desde otro sitio (la pantalla de YouTube).
         if (m_speed_item && m_state.speed != m_shown_speed && now - m_speed_changed_at > 1'500'000'000ULL) {

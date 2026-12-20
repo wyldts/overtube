@@ -39,7 +39,7 @@ include $(DEVKITPRO)/libnx/switch_rules
 #---------------------------------------------------------------------------------
 APP_TITLE	:=	OverTube
 APP_AUTHOR	:=	Wyld
-APP_VERSION	:=	1.10.1
+APP_VERSION	:=	1.11.0
 NO_ICON		:=	1
 
 TARGET		:=	overtube

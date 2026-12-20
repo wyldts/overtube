@@ -9,8 +9,10 @@ completo dentro del overlay. Esto es lo que trae:
   que viste, historial, música, videojuegos, noticias y directos), búsqueda con
   teclado en pantalla, **Shorts**, **directos**, página del vídeo con
   «A continuación» y reproducción automática, y **cuenta de YouTube** opcional
-  («Para ti» y «Suscripciones»). Se usa en una **franja** a la izquierda, con el
-  juego al lado, o a **pantalla completa**.
+  («Para ti» con tus recomendaciones y «Suscripciones»). Las listas **cargan
+  más vídeos al llegar al final** y se **recargan deslizando hacia abajo**,
+  como en la app. Se usa en una **franja** a la izquierda, con el juego al
+  lado, o a **pantalla completa**.
 - **Vídeo encima del juego**: una ventana de vídeo (360p o 240p) mientras
   juegas, y el juego sigue recibiendo los botones. Se arrastra con el dedo, se
   esconde en un borde y tiene varias posiciones y tamaños.
@@ -130,6 +132,7 @@ Borra las cinco rutas de la tabla y reinicia la consola.
 | Abrir YouTube en el overlay | En Ultrahand, la entrada **OverTube**; o directamente L + R + ↓ (desde la segunda vez, ver abajo) |
 | Tarjeta de reproducción | L3 + R3 (pulsar los dos sticks): sale arriba a la derecha con la miniatura, el título, la barra (arrástrala para saltar), −10 s, pausa, +10 s, siguiente y la rueda de ajustes. Con el mando: A pausa, ← / → 10 s, R siguiente, Y ajustes, X abre OverTube. Se cierra con B, con el mismo combo o tocando fuera; si estaba la ventana flotante, vuelve |
 | Buscar | La lupa (o X); escribe con el teclado o el táctil. Y borra, X pone un espacio, + busca |
+| Más vídeos y recargar | Al llegar al final de cualquier lista (Todo, Shorts, Suscripciones, Historial, búsquedas…) se cargan más solos; mientras llegan sale un circulito. Arriba del todo, desliza hacia abajo con el dedo y suelta para recargarla (o pulsa A en la pestaña) |
 | Teclado táctil | La tecla se marca y se ve en grande bajo el dedo; cuenta al levantarlo, así que puedes deslizar hasta la buena. Mantén "Borrar" para borrar seguido; la × de la caja vacía la búsqueda |
 | Pantalla completa / franja | El icono de al lado de la rueda, o en los ajustes "Ventana de vídeo" → "Pantalla completa" |
 | Calidad del vídeo | En los ajustes, "Ventana de vídeo" → "Calidad": 360p (por defecto) o 240p |
@@ -138,7 +141,7 @@ Borra las cinco rutas de la tabla y reinicia la consola.
 | Velocidad | En los ajustes, «Más ajustes» → «Velocidad» (1x, 1,25x, 1,5x, 1,75x, 2x, 0,75x); también en la página del vídeo. Los directos van siempre a 1x |
 | Aviso de versiones nuevas | En los ajustes, «Ayuda y créditos»: dice «Nueva vX» si hay una. Se desactiva en «Ayuda y créditos» → «Avisos de versiones» |
 | Si el Mini se ha parado | OverTube lo vuelve a lanzar solo; si no, en los ajustes "Servicio Mini" (A) |
-| Iniciar sesión en YouTube | En los ajustes, "Cuenta" (A): abre youtube.com/activate en el móvil o el PC y escribe el código que sale. Para cerrar la sesión, A dos veces en la misma opción |
+| Iniciar sesión en YouTube | En los ajustes, "Cuenta" (A): abre youtube.com/activate en el móvil o el PC y escribe el código que sale. Puedes salir con B: el código sigue valiendo hasta que caduque y la sesión se guarda igual. Con sesión, «Todo» pasa a «Para ti» con las recomendaciones de tu cuenta. Para cerrar la sesión, A dos veces en la misma opción |
 | Ver un directo | Ficha "En directo" del inicio, o búscalo; en vez del tiempo sale «EN DIRECTO». R no adelanta más allá de lo emitido; L retrocede |
 | Pausa y ±10 s (en las listas) | Y pausa o reanuda; L / R (solos) retroceden o avanzan 10 s |
 | Ajustes | La rueda (o +); en la ventana flotante, la rueda de sus controles |

@@ -31,7 +31,8 @@ private:
 
     void LoadPersistedState();
     void PollCommand();
-    void Execute(const std::string& command, const std::string& arg1, const std::string& arg2);
+    void Execute(const std::string& command, const std::string& arg1, const std::string& arg2,
+                 const std::string& arg3 = std::string());
 
     void Load(const std::string& video_id, int64_t start_ms, bool play);
     // offset: byte del audio WebM o, en modo HLS, número de trozo.
