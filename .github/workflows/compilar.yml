@@ -41,18 +41,18 @@ jobs:
         run: |
           set -e
           rm -rf sd
-          mkdir -p sd/atmosphere/contents/4200000000005754/flags sd/switch/.overlays sd/config/wyldtube
+          mkdir -p sd/atmosphere/contents/4200000000005754/flags sd/switch/.overlays sd/config/overtube
           cp -r deploy/atmosphere sd/
           cp mini/sysmodule/wyldtube-mini.nsp sd/atmosphere/contents/4200000000005754/exefs.nsp
           cp mini/sysmodule/toolbox.json sd/atmosphere/contents/4200000000005754/
           touch sd/atmosphere/contents/4200000000005754/flags/boot2.flag
-          cp mini/overlay/wyldtube-mini.ovl sd/switch/.overlays/
-          cp mini/config/cacert.pem mini/config/clients.json sd/config/wyldtube/
-          mkdir -p sd/config/wyldtube/licencias
-          cp LICENSE sd/config/wyldtube/licencias/LICENSE-OverTube-AGPL-3.0.txt
-          cp THIRD_PARTY_NOTICES.md sd/config/wyldtube/licencias/
-          cp mini/sysmodule/source/third_party/faad2/COPYING sd/config/wyldtube/licencias/COPYING-FAAD2-GPL-2.0.txt
-          cp mini/overlay/lib/libtesla/LICENSE sd/config/wyldtube/licencias/LICENSE-libtesla.txt
+          cp mini/overlay/overtube.ovl sd/switch/.overlays/
+          cp mini/config/cacert.pem mini/config/clients.json sd/config/overtube/
+          mkdir -p sd/config/overtube/licencias
+          cp LICENSE sd/config/overtube/licencias/LICENSE-OverTube-AGPL-3.0.txt
+          cp THIRD_PARTY_NOTICES.md sd/config/overtube/licencias/
+          cp mini/sysmodule/source/third_party/faad2/COPYING sd/config/overtube/licencias/COPYING-FAAD2-GPL-2.0.txt
+          cp mini/overlay/lib/libtesla/LICENSE sd/config/overtube/licencias/LICENSE-libtesla.txt
 
       - uses: actions/upload-artifact@v7
         with:

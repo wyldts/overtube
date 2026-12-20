@@ -35,10 +35,10 @@ namespace TitleSpecific::YouTube::WyldTube {
 
         constexpr char kMount[] = "wyldsd";
         constexpr char kConfigDir[] = "wyldsd:/config";
-        constexpr char kDataDir[] = "wyldsd:/config/wyldtube";
-        constexpr char kCommandPath[] = "wyldsd:/config/wyldtube/cmd.txt";
-        constexpr char kStatePath[] = "wyldsd:/config/wyldtube/state.txt";
-        constexpr char kLogPath[] = "wyldsd:/config/wyldtube/youtube_log.txt";
+        constexpr char kDataDir[] = "wyldsd:/config/overtube";
+        constexpr char kCommandPath[] = "wyldsd:/config/overtube/cmd.txt";
+        constexpr char kStatePath[] = "wyldsd:/config/overtube/state.txt";
+        constexpr char kLogPath[] = "wyldsd:/config/overtube/youtube_log.txt";
         constexpr long kLogMaxBytes = 64 * 1024;
         constexpr char kMiniPath[] =
             "wyldsd:/atmosphere/contents/4200000000005754/exefs.nsp";
@@ -229,7 +229,7 @@ namespace TitleSpecific::YouTube::WyldTube {
             return ok;
         }
 
-        // Registro en la SD (config/wyldtube/youtube_log.txt) para saber en
+        // Registro en la SD (config/overtube/youtube_log.txt) para saber en
         // qué paso falla el relevo cuando no se puede depurar en la consola.
         void AppendLog(const char* format, ...) {
             if (!EnsureSd()) {

@@ -42,7 +42,7 @@ APP_AUTHOR	:=	Wyld
 APP_VERSION	:=	1.10.1
 NO_ICON		:=	1
 
-TARGET		:=	wyldtube-mini
+TARGET		:=	overtube
 BUILD		:=	build
 SOURCES		:=	source
 DATA		:=	data

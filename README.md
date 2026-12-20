@@ -87,8 +87,13 @@ no la tienes, el módulo de YouTube del ZIP no hace nada.
 | --- | --- |
 | `atmosphere/contents/01003A400C3DA000/exefs/` y `05003A400C3DA000/exefs/` | Módulo de la app de YouTube (ventana flotante y paso al Mini) |
 | `atmosphere/contents/4200000000005754/` | OverTube Mini (arranca con la consola) |
-| `switch/.overlays/wyldtube-mini.ovl` | Overlay OverTube |
-| `config/wyldtube/` | Certificados, clientes de YouTube, estado y registro (`log.txt`); en `licencias/`, los textos de las licencias |
+| `switch/.overlays/overtube.ovl` | Overlay OverTube |
+| `config/overtube/` | Certificados, clientes de YouTube, estado y registro (`log.txt`); en `licencias/`, los textos de las licencias |
+
+Si vienes de una versión anterior a la 1.10.1, copia el ZIP encima y reinicia:
+al arrancar, OverTube pasa solo tus ajustes, tu cuenta y tu cola de
+`config/wyldtube/` a `config/overtube/`, borra el `wyldtube-mini.ovl` antiguo y
+conserva el combo y el nombre que tenías en Ultrahand.
 
 ## Uso
 
@@ -139,13 +144,13 @@ El botón de atajo por defecto es amarillo (405), L3 o R3; se puede cambiar en
 el panel. El relevo al Mini al pulsar HOME se puede desactivar en el panel
 ("Seguir en OverTube Mini al pulsar HOME"), y el cierre automático de YouTube
 también ("Cerrar YouTube al pasar al Mini"). Si el relevo falla, mira
-`config/wyldtube/youtube_log.txt` (lado de YouTube) y `config/wyldtube/log.txt`
+`config/overtube/youtube_log.txt` (lado de YouTube) y `config/overtube/log.txt`
 (lado del Mini). Las líneas `js: menu ...` dicen qué menús abrió YouTube y si se
 añadió la entrada de OverTube Mini. Si el Mini se cae, en vez de la pantalla de
-error de Atmosphère deja `config/wyldtube/crash_mini.txt` (fallo de memoria,
+error de Atmosphère deja `config/overtube/crash_mini.txt` (fallo de memoria,
 `abort()` o excepción sin capturar, con la cadena de llamadas) y se cierra solo:
 la consola sigue funcionando y OverTube lo vuelve a lanzar. El registro de la
-vez anterior queda en `config/wyldtube/log_anterior.txt`.
+vez anterior queda en `config/overtube/log_anterior.txt`.
 
 ## Cómo funciona
 
@@ -155,7 +160,7 @@ vez anterior queda en `config/wyldtube/log_anterior.txt`.
    Internet).
 2. `source/program/TitleSpecific/YouTube/WyldTube.cpp` vigila los mensajes de
    foco de `nn::oe`. Al pasar a segundo plano escribe en
-   `config/wyldtube/cmd.txt` la orden `play <id> <segundo>`; al volver lee
+   `config/overtube/cmd.txt` la orden `play <id> <segundo>`; al volver lee
    `state.txt`, para el Mini y le pasa el segundo a la página.
 3. OverTube Mini (`mini/sysmodule`) pide a YouTube (InnerTube) la URL del
    audio Opus, lo descarga a trozos en otro hilo, lo desmultiplexa (WebM),
@@ -224,7 +229,7 @@ vez anterior queda en `config/wyldtube/log_anterior.txt`.
 9. **Cuenta** (1.8.0, `account.cpp`): inicio de sesión con código del
    cliente de TV de YouTube (OAuth «device flow»: `login` pide el código y
    espera en su propio hilo; el estado y el código van en `login.txt`). La
-   clave de la sesión (refresh token) queda en `config/wyldtube/cuenta.txt`
+   clave de la sesión (refresh token) queda en `config/overtube/cuenta.txt`
    **sin cifrar**: quien tenga la SD puede usar la cuenta para ver y cambiar
    cosas de YouTube (no la contraseña). `logout` la borra y la anula en
    Google. Solo se usa para `feed home` («Para ti») y `feed subs`
@@ -289,7 +294,7 @@ vez anterior queda en `config/wyldtube/log_anterior.txt`.
 
 15. **Cola, posiciones y velocidad** (1.10.0): `cola-add` y `cola-first`
    (con la línea del vídeo en `query.txt`), `cola-del <id>` y `cola-clear`
-   cambian `config/wyldtube/cola.txt` (hasta 50); `history cola` la lista.
+   cambian `config/overtube/cola.txt` (hasta 50); `history cola` la lista.
    `next` y el final de un vídeo toman antes el primero de la cola. El Mini
    guarda cada 15 s, al pausar y al parar, el segundo de los vídeos de más de
    30 s en `posiciones.txt` (hasta 200; al acabar uno se borra), y `play <id>`
@@ -345,9 +350,9 @@ cola-add | cola-first | cola-del <id> | cola-clear | history cola`.
 - Los directos se ven unos 10-15 s por detrás de la emisión, y solo con el
   cliente que da lista HLS (IOS_PRODUCER).
 - Si YouTube cambia su API y el Mini deja de sonar, se puede actualizar
-  `config/wyldtube/clients.json` sin recompilar (los valores salen de
+  `config/overtube/clients.json` sin recompilar (los valores salen de
   `yt-dlp/extractor/youtube/_base.py`). El motivo del fallo queda en
-  `config/wyldtube/log.txt` y en el overlay.
+  `config/overtube/log.txt` y en el overlay.
 
 ## Compilar
 

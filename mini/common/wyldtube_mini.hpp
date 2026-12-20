@@ -2,7 +2,7 @@
 
 #include <stdint.h>
 
-// Protocolo compartido entre el sysmodule WyldTube Mini, su overlay y el
+// Protocolo compartido entre el sysmodule OverTube Mini, su overlay y el
 // módulo de YouTube (WyldTube.cpp, que usa rutas equivalentes con nn::fs).
 //
 // Órdenes: cualquier cliente escribe cmd.txt con una línea
@@ -19,7 +19,7 @@
 #define WYLDTUBE_MINI_PROGRAM_ID 0x4200000000005754ULL
 
 #ifndef WYLDTUBE_DIR  // las pruebas en PC usan otra carpeta
-#define WYLDTUBE_DIR "sdmc:/config/wyldtube"
+#define WYLDTUBE_DIR "sdmc:/config/overtube"
 #endif
 #define WYLDTUBE_CMD_PATH WYLDTUBE_DIR "/cmd.txt"
 #define WYLDTUBE_STATE_PATH WYLDTUBE_DIR "/state.txt"

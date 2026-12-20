@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <string>
 
-// Registro en sdmc:/config/wyldtube/log.txt (se vacía al arrancar).
+// Registro en sdmc:/config/overtube/log.txt (se vacía al arrancar).
 void LogInit();
 void Log(const char* format, ...) __attribute__((format(printf, 1, 2)));
 

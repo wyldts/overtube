@@ -7,6 +7,7 @@
 #define TESLA_INIT_IMPL
 #include <tesla.hpp>
 
+#include "migracion.hpp"
 #include "wyldtube_mini.hpp"
 
 #include <algorithm>
@@ -1562,7 +1563,7 @@ void PipElement::draw(tsl::gfx::Renderer* renderer) {
 // Inicio de sesión en YouTube con código (el Mini lo pide y espera; ver
 // account.hpp del Mini): se escribe en youtube.com/activate desde el móvil.
 // Aviso de beta y licencias (los textos completos van en
-// /config/wyldtube/licencias). B vuelve a los ajustes.
+// /config/overtube/licencias). B vuelve a los ajustes.
 class LicensesGui : public tsl::Gui {
 public:
     tsl::elm::Element* createUI() override {
@@ -1589,7 +1590,7 @@ public:
                     "Nero AG, www.nero.com",
                     "",
                     "Textos completos en la SD:",
-                    "/config/wyldtube/licencias",
+                    "/config/overtube/licencias",
                 };
                 const auto color = r->a(tsl::style::color::ColorText);
                 s32 line_y = y + 24;
@@ -1692,7 +1693,7 @@ private:
         r->drawString(expires, false, x + 4, line + 172, 15, r->a(faint));
         r->drawString("Esta pantalla avanza sola al aceptar.", false, x + 4, line + 204, 15, r->a(faint));
         r->drawString("La sesión solo se usa para tus listas;", false, x + 4, line + 236, 14, r->a(faint));
-        r->drawString("se guarda en la SD (config/wyldtube).", false, x + 4, line + 256, 14, r->a(faint));
+        r->drawString("se guarda en la SD (config/overtube).", false, x + 4, line + 256, 14, r->a(faint));
         r->drawString("B: cancelar", false, x + 4, line + 292, 15, r->a(faint));
         (void)w;
     }
@@ -2531,7 +2532,7 @@ private:
 namespace combos {
     constexpr const char* kOverlaysIni = "sdmc:/config/ultrahand/overlays.ini";
     constexpr const char* kMarker = WYLDTUBE_DIR "/combos.txt";
-    constexpr const char* kSection = "[wyldtube-mini.ovl]";
+    constexpr const char* kSection = "[overtube.ovl]";
     constexpr const char* kOverTube = "L+R+DDOWN";
     // Los de antes: hasta la 1.7 y de la 1.8 a la 1.9.
     constexpr const char* kOldOverTubes[] = {"ZL+ZR+MINUS", "R+DDOWN"};
@@ -2686,6 +2687,8 @@ class MiniOverlay : public tsl::Overlay {
 public:
     void initServices() override {
         fsdevMountSdmc();
+        migracion::Run();  // por si el Mini aún no lo hizo (1.10.1)
+        tsl::impl::readOverlayCombos();
         wyld_memory::g_emergency = std::malloc(wyld_memory::kEmergencyBytes);
         LoadPipSettings();
         combos::Register();

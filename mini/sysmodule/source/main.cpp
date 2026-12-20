@@ -4,6 +4,7 @@
 #include "hls.hpp"
 #include "player.hpp"
 #include "util.hpp"
+#include "migracion.hpp"
 #include "wyldtube_mini.hpp"
 
 #include <switch.h>
@@ -64,7 +65,7 @@ namespace {
     void WriteCrashReport(const char* text, std::size_t size) {
         FsFileSystem* sd = fsdevGetDeviceFileSystem("sdmc");
         if (!sd) return;
-        static const char kPath[] = "/config/wyldtube/crash_mini.txt";
+        static const char kPath[] = "/config/overtube/crash_mini.txt";
         fsFsDeleteFile(sd, kPath);
         if (R_FAILED(fsFsCreateFile(sd, kPath, 0, 0))) return;
         FsFile file;
@@ -255,6 +256,7 @@ int main(int argc, char* argv[]) {
     g_reserve = std::malloc(kEmergencyReserve);
     std::set_new_handler(&OnOutOfMemory);
     mkdir("sdmc:/config", 0777);
+    migracion::Run();  // 1.10.1: config/wyldtube -> config/overtube
     mkdir(WYLDTUBE_DIR, 0777);
     LogInit();
 

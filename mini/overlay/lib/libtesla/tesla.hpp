@@ -775,12 +775,12 @@ namespace tsl {
             // overlay (volver a abrirlo con envSetNextLoad tumbaba nx-ovlloader).
             // Solo fuera de un fotograma. Si el tamaño nuevo falla, vuelve al de antes.
             static void resizeLog(const char* fmt, ...) {
-                FILE* f = fopen("sdmc:/config/wyldtube/overlay_log.txt", "a");
+                FILE* f = fopen("sdmc:/config/overtube/overlay_log.txt", "a");
                 if (!f) return;
                 fseek(f, 0, SEEK_END);
                 if (ftell(f) > 32 * 1024) {  // que no crezca sin fin
                     fclose(f);
-                    f = fopen("sdmc:/config/wyldtube/overlay_log.txt", "w");
+                    f = fopen("sdmc:/config/overtube/overlay_log.txt", "w");
                     if (!f) return;
                 }
                 va_list args;
@@ -3787,7 +3787,7 @@ namespace tsl {
         // --tarjeta). Si Ultrahand no los tiene, se quedan los de por defecto.
         static void readOverlayCombos() {
             hlp::ini::IniData overlays = hlp::ini::readIniFile("/config/ultrahand/overlays.ini");
-            auto section = overlays.find("wyldtube-mini.ovl");
+            auto section = overlays.find("overtube.ovl");
             if (section == overlays.end())
                 return;
             auto& values = section->second;
